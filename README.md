@@ -96,16 +96,25 @@ the SST39SF010, making it ideal for prototyping or homebrew games.
 
 ## Firmware
 
-The firmware for the ATmega32u4 must be compiled using Atmel Studio to ensure
-compatibility and proper optimization. Once compiled, the firmware can be
-flashed to the microcontroller using an ISP programmer, such as AVRDUDE, for
-seamless and reliable programming.
+The ATmega32U4 firmware builds with the open-source AVR-GCC toolchain and
+vendored LUFA USB library. Atmel Studio is not required.
+
+```sh
+make -C firmware/32u4 -j4 all usb-only
+make -C firmware/32u4 test
+```
+
+See the [firmware guide](firmware/32u4/README.md) for dependencies, Windows USB
+diagnostics, protocol details, and programming instructions. It includes a
+USB-only diagnostic image to isolate enumeration from cartridge operations.
 
 ### Fuses
 
-See the `firmware/<DEVICE>/scripts` folder for reading and writing the fuses. 
-The proper fuse settings for `lfuse`, `hfuse` and `efuse` should 
-be `0xFF`, `0xD8` and `0xCB`, respectively.
+For a standalone application without a bootloader, the documented 16 MHz board
+uses `FF/D9/CB` (low/high/extended). The previous `FF/D8/CB` setting starts in
+the boot section and requires a working bootloader. Read the actual board
+fuses and the [startup instructions](firmware/32u4/README.md#startup-and-programming)
+before programming; application-only ISP flashing can erase an existing bootloader.
 
 ## Case
 

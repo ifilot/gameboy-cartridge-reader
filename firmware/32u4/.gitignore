@@ -1,3 +1,5 @@
-Debug/*
-Release/*
-.vs
+Debug/
+Release/
+.vs/
+build/
+__pycache__/

@@ -1,0 +1,30 @@
+name: firmware
+
+on:
+  push:
+    branches: [master, develop]
+    paths: ['firmware/**', '.github/workflows/build-firmware.yml']
+  pull_request:
+    paths: ['firmware/**', '.github/workflows/build-firmware.yml']
+
+jobs:
+  avr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install open-source AVR tools
+        run: sudo apt-get update && sudo apt-get install -y gcc-avr avr-libc binutils-avr make build-essential
+      - name: Build application and USB diagnostic images
+        run: make -C firmware/32u4 -j4 all usb-only
+      - name: Test protocol with sanitizers
+        run: make -C firmware/32u4 test-sanitize
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gbcr-atmega32u4-firmware
+          path: |
+            firmware/32u4/build/release/gbcr.hex
+            firmware/32u4/build/release/gbcr.elf
+            firmware/32u4/build/release/gbcr.map
+            firmware/32u4/build/usb-only/gbcr.hex
+            firmware/32u4/build/usb-only/gbcr.elf
+            firmware/32u4/build/usb-only/gbcr.map
