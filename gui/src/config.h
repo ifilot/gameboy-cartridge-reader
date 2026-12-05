@@ -22,7 +22,7 @@
 #define CONFIG_H
 
 #define PROGRAM_NAME "GB/GBC Cartridge Reader"
-#define PROGRAM_VERSION "1.0.0"
+#define PROGRAM_VERSION "2.0.0"
 
 #define UNUSED(x) (void)(x)
 

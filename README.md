@@ -42,6 +42,9 @@ firmware for the 32u4, and a simple GUI for user interaction.
 
 ## GUI
 
+The desktop application now uses **Qt 6**. See the [GUI build and migration guide](gui/README.md)
+for Linux/MSYS2 builds, diagnostics, compatibility and the architecture audit.
+
 The GUI allows users to interact with their Gameboy cartridges through a
 straightforward interface. Users can read ROM data from cartridges, create
 backups of save files, and write new save files to supported cartridges.

@@ -2,10 +2,10 @@
 <Installer>
     <Name>{{ progname }}</Name>
     <Version>{{ version }}</Version>
-    <Title>Gameboy Cartridge Reader Installer</Title>
+    <Title>Game Boy Cartridge Reader Installer</Title>
     <Publisher>{{ publisher }}</Publisher>
     <StartMenuDir>{{ publisher }}</StartMenuDir>
     <TargetDir>@HomeDir@/{{ publisher }}/{{ progfolder }}</TargetDir>
-    <RunProgram>@TargetDir@/{{ executable }}/</RunProgram>
+    <RunProgram>@TargetDir@/{{ executable }}</RunProgram>
     <RunProgramDescription>{{ progdescription }}</RunProgramDescription>
 </Installer>

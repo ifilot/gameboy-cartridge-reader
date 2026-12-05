@@ -21,189 +21,121 @@
 #ifndef SERIAL_INTERFACE_H
 #define SERIAL_INTERFACE_H
 
+#include <QByteArray>
 #include <QSerialPort>
-#include <QSerialPortInfo>
-#include <QDateTime>
-#include <QDebug>
-
-#include <string>
-#include <iostream>
-#include <exception>
-#include <vector>
-#include <unordered_map>
-#include <chrono>
 #include <QString>
-#include <QRegularExpression>
+#include <QVersionNumber>
+#include <cstdint>
+#include <memory>
+#include <string>
 
-/**
- * @brief Interface class handling serial communication
+/** @brief Synchronous GBCR protocol client. Create, use and destroy on one thread.
+ * Each request has a finite deadline and validates its exact command echo.
+ * Transport/protocol errors throw std::runtime_error; never retry writes blindly.
  */
 class SerialInterface {
-
-private:
-    static const unsigned int SERIAL_TIMEOUT = 100;             // timeout for regular serial communication
-    static const unsigned int SERIAL_TIMEOUT_SECTOR = 0;        // timeout when reading sector data (0x1000 bytes)
-    static const unsigned int SERIAL_TIMEOUT_BLOCK = 3000;      // timeout when reading sector data (0x1000 bytes)
-    std::string portname;                                       // communication port address
-    std::unique_ptr<QSerialPort> port;                          // pointer to QSerialPort object
-    int baudrate;
-
-    // variables to store cartridge firmware version
-    int firmware_major = 0;
-    int firmware_minor = 0;
-    int firmware_patch = 0;
-    std::string firmware_version;
-    std::string chipset;
-
 public:
-    /**
-     * @brief SerialInterface
-     * @param _portname address of the com port
+    /** @brief Configure a closed serial client.
+     * @param[in] portname OS serial device name, such as COM5.
+     * @param[in] baudrate Device baud rate, normally 115200.
+     * @param[in] timeout_ms Maximum milliseconds for one read or write phase; positive.
      */
-    SerialInterface(const std::string& _portname, int baudrate = 115200);
-
-    /**
-     * @brief get_port
-     * @return string with port address
-     */
-    inline const std::string& get_port() const {
-        return this->portname;
-    }
-
-    /**
-     * @brief Create a new QSerialPort object and specify
-     *        communication settings
-     */
+    explicit SerialInterface(const std::string& portname, int baudrate = 115200, int timeout_ms = 3000);
+    /** @brief Open 8N1 without flow control; throw if unavailable or misconfigured. */
     void open_port();
-
-    /**
-     * @brief Close the communication port and destroy
-     *        the QSerialPort object
-     */
+    /** @brief Close the port and release its resources on the calling thread. */
     void close_port();
-
-    /********************************************************
-     *  Cardreader interfacing routines
-     ********************************************************/
-
-    /**
-     * @brief Get identifier string of the board
-     * @return identifier string
+    /** @brief Validate the reader identity and cache its firmware version.
+     * @return Firmware identity without trailing NUL padding.
+     * Rejects the USB-only diagnostic firmware because cartridge commands are unavailable.
      */
     std::string get_board_info();
-
-    /**
-     * @brief Get compile time of the firmware
-     * @return time string
+    /** @brief Read the firmware's build timestamp.
+     * @return Human-readable date/time, or "Unknown" if the fields cannot be parsed.
      */
     std::string get_compile_time();
-
-    /**
-     * @brief Read cartridge header (first 0x150 bytes)
-     * @return cartridge header
+    /** @brief Read the cartridge's first 336 bytes.
+     * @return Complete header, or throw on a short response.
      */
     QByteArray read_header();
-
-    /**
-     * @brief Read a sector (0x1000 bytes) from cartridge at address location
-     * @param address location
-     * @return data at address
+    /** @brief Read a 4096-byte region of the cartridge's current address window.
+     * @param[in] sector_addr Sector index 0..15, not a byte address or ROM bank.
+     * @return Exactly 4096 bytes; throw on invalid index or failed transfer.
      */
     QByteArray read_sector(unsigned int sector_addr);
-
-    /**
-     * @brief Change rom memory bank
-     * @param bank_id
-     * @param mapper_type
+    /** @brief Select a ROM bank for a supported mapper.
+     * @param[in] bank_id Logical 16 KiB bank index, including MBC5's ninth bit.
+     * @param[in] mapper_type Internal mapper ID: 0, 1, 2, 3 or 5.
+     * MBC1 banks 0x20/0x40/0x60 must subsequently be read through the lower window.
      */
     void change_rom_bank(unsigned int bank_id, unsigned int mapper_type);
-
-    /**
-     * @brief Change ram memory bank
-     * @param bank_id
+    /** @brief Select RAM banking mode where required.
+     * @param[in] mapper_type Internal mapper ID; MBC1 requires mode 1.
+     */
+    void prepare_ram(unsigned int mapper_type);
+    /** @brief Select the RAM bank while board SRAM select is inactive.
+     * @param[in] bank_id RAM bank index, 0..15.
      */
     void change_ram_bank(unsigned int bank_id);
-
-    /**
-     * @brief Change ram memory bank
-     * @param whether to write to upper ram sector 0xB000
+    /** @brief Write one RAM payload and check firmware status when supported.
+     * @param[in] data Exactly 2048 or 4096 bytes.
+     * @param[in] upper Write at B000 instead of A000 for a 4096-byte payload.
      */
     void write_ram(const QByteArray& data, bool upper);
-
-    /**
-     * @brief Erase sector (4096 bytes) on SST39SF0x0 chip
-     * @param start address
+    /** @brief Erase and check a 4096-byte SST sector.
+     * @param[in] addr Aligned byte address 0000..7000.
      */
     void erase_sector(unsigned int addr);
-
-    /**
-     * @brief Burn block (256 bytes) to SST39SF0x0 chip
-     * @param start address
-     * @param data (256 bytes)
+    /** @brief Program one SST block and await completion on firmware 3+.
+     * @param[in] addr Aligned byte address 0000..7F00.
+     * @param[in] data Exactly 256 bytes. Callers must independently verify read-back.
      */
     void burn_block(unsigned int addr, const QByteArray& data);
-
-    /**
-     * @brief get_chip_id check to verify this is a SST39SF0x0 chip
-     * @return chip id
+    /** @brief Read the SST manufacturer and model ID.
+     * @return Unsigned big-endian ID, such as BFB5.
      */
     uint16_t get_chip_id();
-
-    /**
-     * @brief whether to enable external RAM
-     * @param enable
+    /** @brief Control mapper RAM enable and board SRAM chip select.
+     * @param[in] enable True to enable; false to disable both.
      */
     void set_ram(bool enable);
 
-    /**
-     * @brief get user statistics
-     * @return user statistics
+    /** @brief Report whether command framing remains known after a failure.
+     * @return False after a partial transfer or bad echo; close instead of sending cleanup commands.
      */
-    std::vector<uint32_t> get_user_statistics();
-
+    bool synchronized() const { return synchronized_; }
 private:
-
-    /**
-     * @brief Write single byte to address
-     * @param address to write at
-     * @param byte to write
+    bool synchronized_ = true;
+    QString portname_;
+    int baudrate_;
+    int timeout_ms_;
+    std::unique_ptr<QSerialPort> port_;
+    QVersionNumber firmware_;
+    /** @brief Write a full payload before its deadline.
+     * @param[in] bytes Data to enqueue and flush to the OS serial driver.
+     */
+    void write_all(const QByteArray& bytes);
+    /** @brief Receive a fixed-length frame, retaining subsequent bytes for the next frame.
+     * @param[in] length Required byte count.
+     * @return Complete frame; throw on timeout or transport failure.
+     */
+    QByteArray read_exact(qsizetype length);
+    /** @brief Send an eight-byte command and validate its echo.
+     * @param[in] command Exact wire command.
+     */
+    void send_command(const QByteArray& command);
+    /** @brief Execute a command with a fixed-size response.
+     * @param[in] command Exact eight-byte wire command.
+     * @param[in] length Response length excluding the echo.
+     * @return Complete response bytes.
+     */
+    QByteArray request(const QByteArray& command, qsizetype length);
+    /** @brief Write one mapper register.
+     * @param[in] address Cartridge byte address.
+     * @param[in] value Register value.
      */
     void write_address(uint16_t address, uint8_t value);
-
-    /**
-     * @brief send a single command and capture the echo
-     * @param command to send
-     */
-    void send_command(const std::string& command);
-
-    /**
-     * @brief send a single command and capture the response
-     * @param command
-     * @return
-     */
-    QByteArray send_command_capture_response(const std::string& command, int nrbytes);
-
-    /**
-     * @brief get variable stored in EEPROM at address addr
-     * @param addr
-     * @return dword
-     */
-    uint32_t get_variable_eeprom(uint16_t addr);
-
-    /**
-     * @brief Capture any bytes left in read buffer and destroy them
-     */
-    void flush_buffer();
-
-    /**
-     * @brief Convenience function waiting for response
-     */
-    void wait_for_response(int nrbytes);
-
-    /**
-     * @brief Convenience function for comparing two version numbers
-     */
-    bool firmware_version_greater_than(int major, int minor, int patch);
+    /** @brief Query/consume firmware 3+ status and throw on a reported operation failure. */
+    void check_status();
 };
-
-#endif // SerialInterface_H
+#endif

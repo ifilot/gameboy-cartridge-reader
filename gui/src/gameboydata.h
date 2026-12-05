@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 #include <stdexcept>
+#include <cstdint>
 
 /**
  * @brief Class holding information of Gameboy cartridge
@@ -104,12 +105,12 @@ private:
         16,
         32,
         64,
-        125,
+        128,
         256,
         512
     };
 
-    // ram sizes in bytes
+    // RAM capacity descriptions
     std::vector<std::string> ram_sizes = {
         "None",
         "2 KBytes",
@@ -126,7 +127,7 @@ private:
         1,
         4,
         16,
-        64
+        8
     };
 
     // ram size to collect
@@ -141,96 +142,69 @@ private:
 
     // mapper types
     std::vector<std::vector<uint8_t> > rom_mapper_types = {
-        {0x00},                                   // ROM ONLY
+        {0x00, 0x08, 0x09},                                   // ROM ONLY
         {0x01, 0x02, 0x03},                       // MBC1
         {0x05,0x06},                              // MBC2
         {0x0F, 0x10, 0x11, 0x12, 0x13},           // MBC3
         {0x0B, 0x0C},                             // MMM01
-        {0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E},     // MBC5
+        {0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0xFC},     // MBC5
         {0x20},                                   // MBC6
         {0x22},                                   // MBC7
     };
 
     unsigned int rom_size = 0;
     unsigned int nr_banks = 0;
-    unsigned int mapper_type = 0;
+    unsigned int mapper_type = 255;
 
 public:
-    /**
-     * @brief GameboyData constructor
-     */
+    /** @brief Initialize the cartridge-type lookup, including Game Boy Camera. */
     GameboyData();
-
-    /**
-     * @brief get number of sectors (0x1000 byte segments)
-     * @return number of sectors
+    /** @brief Report the most recently decoded ROM's 4096-byte sector count.
+     * @return Zero before get_rom_size(), otherwise ROM bytes divided by 4096.
      */
     unsigned int get_nr_sectors() const;
-
-    /**
-     * @brief get_mapper_id
-     * @return
+    /** @brief Report the mapper decoded by the most recent get_type() call.
+     * @return Internal mapper index; 255 means unknown/unsupported.
      */
-    inline unsigned int get_mapper_id() const {
-        return this->mapper_type;
-    }
-
-    /**
-     * @brief get Memory Bank Controller (MBC) type
-     * @param header byte designating cartridge type
-     * @return MBC type id
+    unsigned int get_mapper_id() const { return mapper_type; }
+    /** @brief Decode a cartridge type and update the cached mapper.
+     * @param[in] type_id Header byte at 0147.
+     * @return Description borrowed from this object; valid for its lifetime.
      */
     const std::string& get_type(uint8_t type_id);
-
-    /**
-     * @brief Get rom size in bytes
-     * @param header byte designating rom size
-     * @return rom size in bytes
+    /** @brief Decode and cache ROM capacity.
+     * @param[in] id Header byte at 0148; supported values are 00..08.
+     * @return Human-readable description borrowed from this object, not a byte count.
+     * Throws std::runtime_error for an unsupported capacity code.
      */
     const std::string& get_rom_size(uint8_t id);
-
-    /**
-     * @brief Get ramsize in bytes
-     * @param header byte designating ram size
-     * @return ram size in bytes
+    /** @brief Decode external save-memory capacity.
+     * @param[in] id Header byte at 0149, in the range 00..05.
+     * @return Human-readable description borrowed from this object.
+     * Throws std::runtime_error for an invalid code; MBC2 internal RAM is not represented here.
      */
     const std::string& get_ram_size(uint8_t id) const;
-
-    /**
-     * @brief get number of ram banks
-     * @param id
-     * @return number of ram banks
+    /** @brief Decode the number of external 8 KiB RAM banks.
+     * @param[in] id Header RAM-size code, 00..05.
+     * @return Bank count; codes for no RAM/2 KiB return one address window.
+     * Throws std::out_of_range for an invalid code.
      */
-    inline uint8_t get_nr_ram_banks(uint8_t id) const {
-        return this->nr_ram_banks_data[id];
-    }
-
-    /**
-     * @brief get the ram size in kb
-     * @param id
-     * @return ram size in kb
+    uint8_t get_nr_ram_banks(uint8_t id) const { return nr_ram_banks_data.at(id); }
+    /** @brief Decode total external RAM capacity in KiB.
+     * @param[in] id Header RAM-size code, 00..05.
+     * @return Capacity in KiB; zero means no declared external RAM.
+     * Throws std::out_of_range for an invalid code.
      */
-    inline uint8_t get_ram_size_kb(uint8_t id) const {
-        return this->ram_size_data[id];
-    }
-
-    /**
-     * @brief Get number of banks
-     * @param header byte designating ram size
-     * @return number of rom banks
+    uint8_t get_ram_size_kb(uint8_t id) const { return ram_size_data.at(id); }
+    /** @brief Decode ROM capacity without updating cached state.
+     * @param[in] id Header ROM-size code, 00..08.
+     * @return Number of 16 KiB banks; throws std::runtime_error for an invalid code.
      */
     unsigned int get_nr_banks(uint8_t id) const;
-
 private:
-    /**
-     * @brief get mapper id using MBC type
-     * @param mapper id
-     *
-     * Mapper id is used internally as an index that determines
-     * the bank switching method. Several different MBC type id
-     * use the same method and these are captures in mapper ids.
+    /** @brief Replace the cached mapper, including resetting unknown types to 255.
+     * @param[in] type_id Cartridge-type byte from header address 0147.
      */
     void determine_mapper_id(uint8_t type_id);
 };
-
-#endif // GAMEBOYDATA_H
+#endif

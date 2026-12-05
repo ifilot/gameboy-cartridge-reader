@@ -18,78 +18,34 @@
  *                                                                          *
  ****************************************************************************/
 
-#include <QApplication>
-#include <QSurfaceFormat>
-#include <QStatusBar>
-#include <QDebug>
-#include <QScreen>
-#include <QStringList>
-
-#include <iostream>
-#include <iomanip>
-#include <ctime>
-#include <memory>
-
 #include "mainwindow.h"
+#include "applicationlog.h"
 #include "config.h"
+#include <QApplication>
+#include <QDebug>
+#include <QMessageBox>
+#include <exception>
 
-std::shared_ptr<QStringList> log_messages;
-
-/**
- * @brief custom function for storing and display messages
- * @param type
- * @param context
- * @param msg
+/** @brief Own logging and windows for the duration of the Qt event loop.
+ * @param[in] argc Command-line argument count.
+ * @param[in] argv Command-line arguments passed to QApplication.
+ * @return Qt exit status, or 1 when startup fails.
  */
-void myMessageOutput(QtMsgType type, const QMessageLogContext &context, const QString &msg) {
-    QString local_msg = QString(msg.toLocal8Bit());
-
-    switch (type) {
-    case QtDebugMsg:
-        log_messages->append("[D] " + local_msg);
-        std::cout << "[D] " << msg.toStdString() << std::endl;
-        break;
-    case QtInfoMsg:
-        log_messages->append("[I] " + local_msg);
-        std::cout << "[I] " << msg.toStdString() << std::endl;
-        break;
-    case QtWarningMsg:
-        log_messages->append("[W] " + local_msg);
-        std::cout << "[W] " << msg.toStdString() << std::endl;
-        break;
-    case QtCriticalMsg:
-        log_messages->append("[C] " + local_msg);
-        std::cerr << "[C] " << msg.toStdString() << std::endl;
-        break;
-    case QtFatalMsg:
-        log_messages->append("[F] " + local_msg);
-        std::cerr << "[F] " << msg.toStdString() << std::endl;
-        break;
-    }
-}
-
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[])
+{
     QApplication app(argc, argv);
-
-    std::unique_ptr<MainWindow> mainWindow;
-    log_messages = std::make_shared<QStringList>();
-
+    QApplication::setApplicationName("GBCR");
+    QApplication::setApplicationVersion(PROGRAM_VERSION);
+    QApplication::setOrganizationName("retrohacks.nl");
+    ApplicationLog log;
+    log.install();
     try {
-        // build main window
-        qInstallMessageHandler(myMessageOutput);
-        mainWindow = std::make_unique<MainWindow>(log_messages);
-        mainWindow->setWindowTitle(QString(PROGRAM_NAME));
-        mainWindow->resize(400,100);
-
-    } catch(const std::exception& e) {
-        // if any errors are caught in the process of starting up the application,
-        // they will be printed in the execution.log file
-        std::cerr << "Error detected!" << std::endl;
-        std::cerr << e.what() << std::endl;
-        std::cerr << "Abnormal closing of program." << std::endl;
+        MainWindow window(log);
+        window.show();
+        return app.exec();
+    } catch (const std::exception& error) {
+        qCritical() << "Startup failed:" << error.what();
+        QMessageBox::critical(nullptr, QObject::tr("GBCR could not start"), QString::fromUtf8(error.what()));
+        return 1;
     }
-
-    mainWindow->show();
-
-    return app.exec();
 }

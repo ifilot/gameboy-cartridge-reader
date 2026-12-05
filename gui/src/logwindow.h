@@ -20,31 +20,41 @@
 
 #ifndef LOGWINDOW_H
 #define LOGWINDOW_H
-
-#include <QObject>
 #include <QWidget>
-#include <QVBoxLayout>
-#include <QScrollArea>
-#include <QPlainTextEdit>
-#include <QDebug>
 #include <QTimer>
 
-class LogWindow : public QWidget {
+class ApplicationLog;
+class QPlainTextEdit;
+class QLineEdit;
+class QComboBox;
+class QCheckBox;
+class QLabel;
 
-Q_OBJECT
-
-private:
-    std::shared_ptr<QStringList> log_messages;
-    QPlainTextEdit* text_box;
-    int linesread = 0;
-
+/** @brief Live diagnostics viewer with search, severity filtering and UTF-8 export. */
+class LogWindow final : public QWidget {
+    Q_OBJECT
 public:
-    LogWindow(){}
-
-    LogWindow(const std::shared_ptr<QStringList>& _log_messages);
-
-private slots:
-    void update_log();
+    /** @brief Create a viewer borrowing the application log.
+     * @param[in] log Buffer that must outlive the viewer.
+     * @param[in] parent Optional widget owner; the viewer remains a separate window.
+     */
+    explicit LogWindow(ApplicationLog& log, QWidget* parent = nullptr);
+protected:
+    /** @brief Refresh retained diagnostics when reopening the viewer.
+     * @param[in,out] event Widget show event forwarded to QWidget.
+     */
+    void showEvent(QShowEvent* event) override;
+private:
+    ApplicationLog& log_;
+    QPlainTextEdit* text_;
+    QLineEdit* search_;
+    QComboBox* level_;
+    QCheckBox* follow_;
+    QLabel* count_;
+    QTimer refresh_timer_;
+    /** @brief Render a consistent filtered snapshot without forcing scrolling when follow is off. */
+    void refresh();
+    /** @brief Atomically export the currently visible diagnostics as UTF-8 text. */
+    void save();
 };
-
-#endif // LOGWINDOW_H
+#endif

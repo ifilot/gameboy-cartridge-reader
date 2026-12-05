@@ -19,442 +19,217 @@
  ****************************************************************************/
 
 #include "serial_interface.h"
+#include <QDebug>
+#include <QElapsedTimer>
+#include <QRegularExpression>
+#include <QThread>
+#include <stdexcept>
 
-/**
- * @brief SerialInterface
- * @param _portname address of the com port
+namespace {
+/** @brief Raise a protocol/transport failure without retrying an operation.
+ * @param[in] message User-readable failure description.
  */
-SerialInterface::SerialInterface(const std::string& _portname, int _baudrate) {
-    this->portname = _portname;
-    this->baudrate = _baudrate;
-}
-
-/**
- * @brief Create a new QSerialPort object and specify
- *        communication settings
+[[noreturn]] void fail(const QString& message) { throw std::runtime_error(message.toStdString()); }
+/** @brief Decode the firmware 3 status extension for diagnostics.
+ * @param[in] code Raw firmware status byte.
+ * @return Description, including an unknown-code fallback.
  */
-void SerialInterface::open_port() {
-    if(this->portname.size() == 0) {
-        throw std::runtime_error("No port has been set");
+QString status_text(uint8_t code)
+{
+    switch (code) {
+    case 1: return QStringLiteral("invalid command");
+    case 2: return QStringLiteral("invalid address");
+    case 3: return QStringLiteral("transfer timeout; reconnect the reader");
+    case 4: return QStringLiteral("flash completion timeout");
+    case 5: return QStringLiteral("verification failed or flash requires erasing");
+    case 6: return QStringLiteral("cartridge commands unavailable in diagnostic firmware");
+    case 7: return QStringLiteral("unsupported flash chip");
+    case 8: return QStringLiteral("operation interrupted by a USB session change");
+    default: return QStringLiteral("unknown error %1").arg(code);
     }
-
-    qDebug() << "Opening serial port.";
-
-    this->port = std::make_unique<QSerialPort>(this->portname.c_str());
-    this->port->setBaudRate(this->baudrate);
-    this->port->setDataBits(QSerialPort::Data8);
-    this->port->setStopBits(QSerialPort::OneStop);
-    this->port->setParity(QSerialPort::NoParity);
-    this->port->setFlowControl(QSerialPort::NoFlowControl);
-
-    this->port->open(QIODevice::ReadWrite);
+}
 }
 
-/**
- * @brief Close the communication port and destroy
- *        the QSerialPort object
- */
-void SerialInterface::close_port() {
-    this->port->close();
-    this->port.reset();
-
-    qDebug() << "Closing serial port.";
+SerialInterface::SerialInterface(const std::string& portname, int baudrate, int timeout_ms)
+    : portname_(QString::fromStdString(portname)), baudrate_(baudrate), timeout_ms_(timeout_ms)
+{
+    if (timeout_ms <= 0) fail(QStringLiteral("Serial deadline must be positive."));
 }
 
-/********************************************************
- *  Cardreader interfacing routines
- ********************************************************/
+void SerialInterface::open_port()
+{
+    if (port_ && port_->isOpen()) fail(QStringLiteral("Serial port is already open."));
+    port_ = std::make_unique<QSerialPort>(portname_);
+    if (!port_->setBaudRate(baudrate_) || !port_->setDataBits(QSerialPort::Data8) ||
+        !port_->setStopBits(QSerialPort::OneStop) || !port_->setParity(QSerialPort::NoParity) ||
+        !port_->setFlowControl(QSerialPort::NoFlowControl) || !port_->open(QIODevice::ReadWrite))
+        fail(QStringLiteral("Cannot open %1: %2").arg(portname_, port_->errorString()));
+    synchronized_ = true;
+    firmware_ = QVersionNumber();
+    port_->setDataTerminalReady(true);
+    qInfo().noquote() << "Opened" << portname_ << "at" << baudrate_ << "baud";
+}
 
-/**
- * @brief Get identifier string of the board
- * @return identifier string
- */
-std::string SerialInterface::get_board_info() {
-    try {
-        char command[] = "READINFO";
-        QByteArray response_data = this->send_command_capture_response(command, 16);
-        qDebug() << "Response: " << response_data;
-
-        // store firmware data
-        QString firmware_string = QString(response_data);
-        QStringList firmware_items = firmware_string.split("-");
-        if(firmware_items[1] == "AVR") {
-            this->chipset = "32u4";
-        } else if(firmware_items[1] == "8515") {
-            this->chipset = "8515L";
-        } else {
-            throw std::runtime_error("Unidentified chipset");
-        }
-        QString firmware_version_qstring = firmware_items[2].remove(0,1);
-        QStringList firmware_version_items = firmware_version_qstring.split(".");
-        this->firmware_version = firmware_version_qstring.toStdString();
-        this->firmware_major = firmware_version_items[0].toInt();
-        this->firmware_minor = firmware_version_items[1].toInt();
-        this->firmware_patch = firmware_version_items[2].toInt();
-
-        // output chipset version information
-        qDebug() << "Chipset: " << this->chipset.c_str();
-        qDebug() << "Firmware version: " << this->firmware_major << "." << this->firmware_minor << "." << this->firmware_patch;
-
-        return response_data.toStdString();
-    }  catch (std::exception& e) {
-        std::cerr << "Caught error: " << e.what() << std::endl;
-        throw e;
+void SerialInterface::close_port()
+{
+    if (port_) {
+        port_->close();
+        port_.reset();
     }
 }
 
-/**
- * @brief Get compile time of the firmware
- * @return time string
- */
-std::string SerialInterface::get_compile_time() {
-    char command[] = "COMPTIME";
-    QByteArray response_data = this->send_command_capture_response(command, 32);
-
-    QString compile_time = response_data;
-    QRegularExpression re("([A-Za-z]{3}\\s+[0-9]+\\s+[0-9]{4}).*(\\d{2}:\\d{2}:\\d{2})");
-    QRegularExpressionMatch match = re.match(compile_time);
-
-    if(match.hasMatch()) {
-        return (match.captured(1) + " " + match.captured(2)).toStdString();
-    } else {
-        qDebug() << "Cannot identify compile time.";
-        return std::string("Unknown compile time");
+void SerialInterface::write_all(const QByteArray& bytes)
+{
+    if (!port_ || !port_->isOpen()) fail(QStringLiteral("The reader is not connected."));
+    QElapsedTimer timer;
+    timer.start();
+    if (port_->write(bytes) != bytes.size()) {
+        synchronized_ = false;
+        fail(QStringLiteral("Cannot queue serial data: %1").arg(port_->errorString()));
     }
-}
-
-/**
- * @brief Read cartridge header (first 0x150 bytes)
- * @return cartridge header
- */
-QByteArray SerialInterface::read_header() {
-    std::vector<uint8_t> data(0x150);
-    try {
-        char command[] = "READHDR0";
-        QByteArray response_data = this->send_command_capture_response(command, 0x150);
-
-        return response_data;
-    }  catch (std::exception& e) {
-        std::cerr << "Caught error: " << e.what() << std::endl;
-        throw e;
-    }
-}
-
-/**
- * @brief Read a sector (0x1000 bytes) from cartridge at address location
- * @param address location
- * @return data at address
- */
-QByteArray SerialInterface::read_sector(unsigned int sector_addr) {
-    try {
-        std::string command = QString("RDBK%1").arg(sector_addr * 0x1000, 4, 16, QChar('0')).toStdString();
-        QByteArray response_data = this->send_command_capture_response(command, 0x1000);
-
-        return response_data;
-    }  catch (std::exception& e) {
-        std::cerr << "Caught error: " << e.what() << std::endl;
-        throw e;
-    }
-}
-
-/**
- * @brief Change memory bank
- * @param bank_id
- * @param mapper_type
- */
-void SerialInterface::change_rom_bank(unsigned int bank_id, unsigned int mapper_type) {
-    try {
-        uint8_t bank = bank_id;
-
-        switch(mapper_type) {
-            case 0:
-                // do nothing; no bank switching for this ROM
-            break;
-            case 1: // MBC 1
-                if(bank_id < 0x020) {
-                    this->write_address(0x2100, bank);
-                } else {
-                    this->write_address(0x6000, 0x00);          // set rom banking mode
-                    this->write_address(0x4000, bank >> 5);     // set bits 5 and 6
-                    this->write_address(0x2100, bank & 0x1F);   // sets lower five bits
-                }
-            break;
-            case 2: // MBC 2
-                this->write_address(0x2100, bank & 0x0F);
-            break;
-            case 3: // MBC 3
-                this->write_address(0x2100, bank & 0x7F);
-            break;
-            case 4: // MMM01
-
-            break;
-            case 5: // MBC 5
-                this->write_address(0x2100, bank & 0xFF);
-                this->write_address(0x3000, ((uint16_t)bank >> 8) & 0x01);
-            break;
-            case 6: // MBC 6
-
-            break;
-            case 7: // MBC 7
-
-            break;
-            default:
-                throw std::runtime_error("Unknown mapper type.");
-            break;
-        }
-    }  catch (std::exception& e) {
-        throw e;
-    }
-}
-
-/**
- * @brief Change memory bank
- * @param bank_id
- */
-void SerialInterface::change_ram_bank(unsigned int bank_id) {
-    try {
-        this->write_address(0x4000, bank_id);
-    }  catch (std::exception& e) {
-        throw e;
-    }
-}
-
-/**
- * @brief Change ram memory bank
- * @param bank_id
- */
-void SerialInterface::write_ram(const QByteArray& data, bool upper) {
-    try {
-        std::string command;
-        if(data.size() == 2048) {
-            command = "RMWR2k00";
-        } else if(data.size() == 4096) {
-            if(upper) {
-                command = "RMWR4kB0";
-            } else {
-                command = "RMWR4kA0";
-            }
-
-        } else {
-            throw std::runtime_error("Invalid data size received");
-        }
-
-        this->send_command(command);
-
-        this->port->write(data, data.size());
-        while(this->port->waitForBytesWritten(SERIAL_TIMEOUT_SECTOR)){}
-
-    }  catch (std::exception& e) {
-        std::cerr << "Caught error: " << e.what() << std::endl;
-        throw e;
-    }
-}
-
-/**
- * @brief Erase sector (4096 bytes) on SST39SF0x0 chip
- * @param start address
- */
-void SerialInterface::erase_sector(unsigned int addr) {
-    try {
-        std::string command = QString("ESST%1").arg(addr, 4, 16, QChar('0')).toStdString();
-        auto response = this->send_command_capture_response(command, 2);
-        uint16_t nrcycles = 0;
-        memcpy((void*)&nrcycles, (void*)&response.data()[0], 2);
-        qDebug() << "Succesfully erased sector " << addr << " in " << nrcycles << " cyles.";
-    }  catch (std::exception& e) {
-        std::cerr << "Caught error: " << e.what() << std::endl;
-        throw e;
-    }
-}
-
-/**
- * @brief Burn block (256 bytes) to SST39SF0x0 chip
- * @param start address
- * @param data (256 bytes)
- */
-void SerialInterface::burn_block(unsigned int addr, const QByteArray& data) {
-    try {
-        qDebug() << "Burning block.";
-        std::string command = QString("WRST%1").arg(addr, 4, 16, QChar('0')).toStdString();
-        this->send_command(command);
-        this->port->write(data, 256);
-        while(this->port->waitForBytesWritten(SERIAL_TIMEOUT_BLOCK)){}
-
-        // discard any contents still left in read buffer
-        this->flush_buffer();
-    }  catch (std::exception& e) {
-        std::cerr << "Caught error: " << e.what() << std::endl;
-        throw e;
-    }
-}
-
-/**
- * @brief get_chip_id check to verify this is a SST39SF0x0 chip
- * @return chip id
- */
-uint16_t SerialInterface::get_chip_id() {
-    try {
-        std::string command = "DEVIDSST";
-        auto response = this->send_command_capture_response(command, 2);
-        uint16_t chip_id = (uint16_t)(response[0]+1) * 256 + (uint16_t)response[1];
-        return chip_id;
-    }  catch (std::exception& e) {
-        std::cerr << "Caught error: " << e.what() << std::endl;
-        throw e;
-    }
-
-}
-
-/**
- * @brief whether to enable external RAM
- * @param enable
- */
-void SerialInterface::set_ram(bool enable) {
-    std::string command;
-
-    if(enable) {
-        command = "RAMON000";
-    } else {
-        command = "RAMOFF00";
-    }
-
-    this->send_command(command);
-}
-
-/********************************************************
- *  PRIVATE ROUTINES
- ********************************************************/
-
-/**
- * @brief Write single byte to address
- * @param address to write at
- * @param byte to write
- */
-void SerialInterface::write_address(uint16_t address, uint8_t value) {
-    try {
-        std::string command = QString("WR%1%2").arg(address, 4, 16, QChar('0')).arg(value, 2, 16, QChar('0')).toStdString();
-        this->send_command(command);
-
-    }  catch (std::exception& e) {
-        std::cerr << "Caught error: " << e.what() << std::endl;
-        throw e;
-    }
-}
-
-/**
- * @brief send a single command and capture the echo
- * @param command to send
- */
-void SerialInterface::send_command(const std::string& command) {
-    // send the command
-    qDebug() << "Send command: " << command.c_str();
-    this->port->write(command.c_str(), 8);
-    while(this->port->waitForBytesWritten(SERIAL_TIMEOUT)){}
-
-    // capture command response
-    this->wait_for_response(8);
-    auto response = this->port->readAll();
-
-    // check that response is identifical to command,
-    // else throw an error
-    if(strcmp(response.toStdString().c_str(), command.c_str()) != 0) {
-        throw std::runtime_error("Invalid response received (" + response.toStdString() + ") from command " + command);
-    } else {
-        qDebug() << "Response succesfully received: " << response;
-    }
-}
-
-/**
- * @brief send a single command and capture the echo
- * @param command to send
- */
-QByteArray SerialInterface::send_command_capture_response(const std::string& command, int nrbytes) {
-
-    while(true) {
-        // send the command
-        qDebug() << "Send command: " << command.c_str();
-        this->port->write(command.c_str(), 8);
-        while(this->port->waitForBytesWritten(SERIAL_TIMEOUT)){}
-
-        // capture command response
-        this->wait_for_response(8 + nrbytes);
-
-        // read bytes from port
-        auto response = this->port->readAll();
-
-        // separate command and response
-        auto cmdres = response.mid(0,8);
-        response = response.mid(8,nrbytes);
-
-        // verify response
-        if(strcmp(cmdres.toStdString().c_str(), command.c_str()) == 0) {
-            qDebug() << "Response succesfully received: " << cmdres;
-            return response;
-        } else {
-            qDebug() << "Invalid response received (" << response << ") from command " << QString(command.c_str());
-        }
-
-        qDebug() << "Done, returning " << response.size() << " bytes.";
-    }
-}
-
-
-/**
- * @brief Capture any bytes left in read buffer and destroy them
- */
-void SerialInterface::flush_buffer() {
-    QByteArray response;
-
-    if(this->port->waitForReadyRead(SERIAL_TIMEOUT)) {
-        response += this->port->readAll(); //discard bytes
-    }
-
-    if(response.size() > 0) {
-        qDebug() << "Flushing buffer, discarding the following bytes: " << response;
-    }
-}
-
-/**
- * @brief Convenience function waiting for response
- */
-void SerialInterface::wait_for_response(int nrbytes) {
-    size_t ctr = 0;
-    int bytes_available = 0;
-    while(this->port->waitForReadyRead(SERIAL_TIMEOUT) || this->port->bytesAvailable() < nrbytes){
-        // check if number of bytes available is increasing, if not, increment counter
-        if(this->port->bytesAvailable() == bytes_available) {
-            ctr++;
-        }
-        bytes_available = this->port->bytesAvailable();
-
-        // if counter reaches a maximum number of tries, terminate the procedure
-        if(ctr > 100) {
-            qDebug() << "Failed to capture response, outputting buffer:";
-            qDebug() << this->port->readAll();
-            throw std::runtime_error("Too many tries waiting for response to command, terminating.");
+    while (port_->bytesToWrite()) {
+        const int left = timeout_ms_ - int(timer.elapsed());
+        if (left <= 0 || !port_->waitForBytesWritten(left)) {
+            synchronized_ = false;
+            fail(QStringLiteral("Writing to %1 failed: %2").arg(portname_, port_->errorString()));
         }
     }
 }
 
-bool SerialInterface::firmware_version_greater_than(int major, int minor, int patch) {
-    if(this->firmware_major > major) {
-        return true;
-    } else if(this->firmware_major < major) {
-        return false;
+QByteArray SerialInterface::read_exact(qsizetype length)
+{
+    QByteArray result;
+    QElapsedTimer timer;
+    timer.start();
+    while (result.size() < length) {
+        result += port_->read(length - result.size());
+        if (result.size() == length) break;
+        const int left = timeout_ms_ - int(timer.elapsed());
+        if (left <= 0 || !port_->waitForReadyRead(left)) {
+            synchronized_ = false;
+            fail(QStringLiteral("No complete response from %1 (%2 of %3 bytes). Check USB and reconnect the reader.")
+                 .arg(portname_).arg(result.size()).arg(length));
+        }
     }
+    return result;
+}
 
-    // major is equal, so check minor
-    if(this->firmware_minor > minor) {
-        return true;
-    } else if(this->firmware_minor < minor) {
-        return false;
+void SerialInterface::send_command(const QByteArray& command)
+{
+    if (command.size() != 8) fail(QStringLiteral("Internal error: GBCR commands must be eight bytes."));
+    qDebug().noquote() << "Command:" << command;
+    write_all(command);
+    if (read_exact(8) != command) {
+        synchronized_ = false;
+        fail(QStringLiteral("Unexpected response to %1. Reconnect the reader.").arg(QString::fromLatin1(command)));
     }
+}
 
-    // major and minor are both equal, so check patch
-    if(this->firmware_patch > patch) {
-        return true;
+QByteArray SerialInterface::request(const QByteArray& command, qsizetype length)
+{
+    send_command(command);
+    return read_exact(length);
+}
+
+std::string SerialInterface::get_board_info()
+{
+    const auto bytes = request("READINFO", 16);
+    const QString identity = QString::fromLatin1(bytes.constData(), bytes.indexOf('\0') < 0 ? bytes.size() : bytes.indexOf('\0'));
+    const QRegularExpression pattern(QStringLiteral("^GBCR-(?:AVR|8515)-V([0-9]+\\.[0-9]+\\.[0-9]+)$"));
+    const auto match = pattern.match(identity);
+    if (!match.hasMatch()) fail(QStringLiteral("This port did not identify as a GBCR reader: %1").arg(identity));
+    firmware_ = QVersionNumber::fromString(match.captured(1));
+    if (firmware_.majorVersion() >= 3) {
+        const auto status = request("STATUS00", 2);
+        if (uint8_t(status[1])) fail(QStringLiteral("USB-only diagnostic firmware is installed. Flash the full reader firmware to use cartridges."));
+        if (uint8_t(status[0])) qWarning().noquote() << "Previous reader error:" << status_text(uint8_t(status[0]));
     }
+    qInfo().noquote() << "Reader:" << identity;
+    return identity.toStdString();
+}
 
-    // either patch is also equal or smaller, so return false
-    return false;
+std::string SerialInterface::get_compile_time()
+{
+    auto bytes = request("COMPTIME", 32);
+    bytes.replace('\0', ' ');
+    const auto text = QString::fromLatin1(bytes);
+    const auto match = QRegularExpression(QStringLiteral("([A-Za-z]{3}\\s+[0-9]+\\s+[0-9]{4}).*(\\d{2}:\\d{2}:\\d{2})")).match(text);
+    return match.hasMatch() ? (match.captured(1) + ' ' + match.captured(2)).toStdString() : "Unknown";
+}
+
+QByteArray SerialInterface::read_header() { return request("READHDR0", 0x150); }
+QByteArray SerialInterface::read_sector(unsigned int sector_addr)
+{
+    if (sector_addr > 15) fail(QStringLiteral("Invalid cartridge sector index."));
+    return request(QStringLiteral("RDBK%1").arg(sector_addr * 0x1000, 4, 16, QLatin1Char('0')).toLatin1(), 4096);
+}
+
+void SerialInterface::write_address(uint16_t address, uint8_t value)
+{
+    send_command(QStringLiteral("WR%1%2").arg(address, 4, 16, QLatin1Char('0')).arg(value, 2, 16, QLatin1Char('0')).toLatin1());
+}
+
+void SerialInterface::change_rom_bank(unsigned int bank_id, unsigned int mapper_type)
+{
+    switch (mapper_type) {
+    case 0: break;
+    case 1:
+        write_address(0x6000, bank_id && !(bank_id & 0x1f) ? 1 : 0);
+        write_address(0x4000, (bank_id >> 5) & 3);
+        write_address(0x2100, (bank_id & 0x1f) ? bank_id & 0x1f : 1);
+        break;
+    case 2: write_address(0x2100, bank_id & 0x0f); break;
+    case 3: write_address(0x2100, bank_id & 0x7f); break;
+    case 5:
+        write_address(0x2100, bank_id & 0xff);
+        write_address(0x3000, (bank_id >> 8) & 1);
+        break;
+    default: fail(QStringLiteral("This cartridge mapper is not supported for ROM backup."));
+    }
+}
+void SerialInterface::prepare_ram(unsigned int mapper_type)
+{
+    if (mapper_type == 1) write_address(0x6000, 1);
+}
+void SerialInterface::change_ram_bank(unsigned int bank_id)
+{
+    if (bank_id > 15) fail(QStringLiteral("Invalid RAM bank index."));
+    write_address(0x4000, uint8_t(bank_id));
+}
+void SerialInterface::set_ram(bool enable) { send_command(enable ? "RAMON000" : "RAMOFF00"); }
+
+void SerialInterface::check_status()
+{
+    if (firmware_.majorVersion() < 3) return;
+    const auto status = request("STATUS00", 2);
+    if (uint8_t(status[1])) fail(QStringLiteral("USB-only diagnostic firmware cannot access cartridges."));
+    if (uint8_t(status[0])) fail(QStringLiteral("Reader error: %1.").arg(status_text(uint8_t(status[0]))));
+}
+void SerialInterface::write_ram(const QByteArray& data, bool upper)
+{
+    if (data.size() != 2048 && data.size() != 4096) fail(QStringLiteral("RAM payload must have exactly 2048 or 4096 bytes."));
+    send_command(data.size() == 2048 ? "RMWR2k00" : upper ? "RMWR4kB0" : "RMWR4kA0");
+    write_all(data);
+    check_status();
+}
+void SerialInterface::erase_sector(unsigned int addr)
+{
+    if (addr > 0x7000 || (addr & 0xfff)) fail(QStringLiteral("Invalid SST sector address."));
+    const auto response = request(QStringLiteral("ESST%1").arg(addr, 4, 16, QLatin1Char('0')).toLatin1(), 2);
+    check_status();
+    if (uint8_t(response[0]) == 0xff && uint8_t(response[1]) == 0xff)
+        fail(QStringLiteral("Flash sector erase failed. Check the cartridge and debug log."));
+}
+void SerialInterface::burn_block(unsigned int addr, const QByteArray& data)
+{
+    if (addr > 0x7f00 || (addr & 0xff) || data.size() != 256) fail(QStringLiteral("Invalid SST programming block."));
+    send_command(QStringLiteral("WRST%1").arg(addr, 4, 16, QLatin1Char('0')).toLatin1());
+    write_all(data);
+    if (firmware_.majorVersion() >= 3) check_status();
+    else QThread::msleep(100); // Legacy firmware has no completion response; final read-back is still mandatory.
+}
+uint16_t SerialInterface::get_chip_id()
+{
+    const auto id = request("DEVIDSST", 2);
+    return (uint16_t(uint8_t(id[0])) << 8) | uint8_t(id[1]);
 }

@@ -1,11 +1,20 @@
 #include "gameboycamera.h"
+#include <QDir>
+#include <QScrollArea>
+#include <stdexcept>
+#include <QFileDialog>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <QLabel>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSaveFile>
+#include <QFrame>
 
-/**
- * @brief default constructor
- * @param savegame data
- * @param parent object
- */
 GameboyCamera::GameboyCamera(const QByteArray& _camera_data, QWidget *parent) : QWidget(parent) {
+    if (_camera_data.size() != 131072) throw std::runtime_error("Game Boy Camera saves must contain exactly 131072 bytes.");
     // set window properties
     this->setWindowIcon(QIcon(":/assets/img/logo.ico"));
     this->setWindowTitle("Gameboy Camera Images");
@@ -18,7 +27,11 @@ GameboyCamera::GameboyCamera(const QByteArray& _camera_data, QWidget *parent) : 
     QWidget* picture_container = new QWidget(this);
     this->picture_layout = new QGridLayout();
     picture_container->setLayout(picture_layout);
-    layout->addWidget(picture_container);
+    auto* scroll = new QScrollArea;
+    scroll->setWidget(picture_container);
+    scroll->setWidgetResizable(true);
+    layout->addWidget(scroll, 1);
+    resize(1100, 700);
 
     // build user interaction interface
     QWidget* interface_container = new QWidget(this);
@@ -32,7 +45,7 @@ GameboyCamera::GameboyCamera(const QByteArray& _camera_data, QWidget *parent) : 
 
     // add color palettes
     this->list_palettes = new QListWidget();
-    for(int i=0; i<this->color_templates.size() / 12; i++) {
+    for(unsigned int i=0; i<this->color_templates.size() / 12; i++) {
         QImage image_palette = this->create_color_palette(i);
         QListWidgetItem *itm = new QListWidgetItem();
         itm->setIcon(QIcon(QPixmap::fromImage(image_palette)));
@@ -68,14 +81,11 @@ GameboyCamera::GameboyCamera(const QByteArray& _camera_data, QWidget *parent) : 
         }
     }
 
-    connect(this->list_palettes, SIGNAL(currentRowChanged(int)), this, SLOT(update_color_images(int)));
-    connect(this->button_store_images, SIGNAL(released()), this, SLOT(save_images()));
+    connect(this->list_palettes, &QListWidget::currentRowChanged, this, &GameboyCamera::update_color_images);
+    this->list_palettes->setCurrentRow(0);
+    connect(this->button_store_images, &QPushButton::clicked, this, &GameboyCamera::save_images);
 }
 
-/**
- * @brief extract image from raw data
- * @param image_id
- */
 void GameboyCamera::extract_image(unsigned int image_id) {
     QByteArray image_large(128 * 112, 0x00);
     QByteArray image_small(32 * 32, 0x00);
@@ -128,12 +138,6 @@ void GameboyCamera::extract_image(unsigned int image_id) {
     this->image_data_small[image_id] = image_small;
 }
 
-/**
- * @brief colorize a (large) image
- * @param image id
- * @param palette id
- * @return colorized image
- */
 QImage GameboyCamera::colorize_image(unsigned int image_id, unsigned int palette_id) {
     QImage image(128, 112, QImage::Format_RGB32);
 
@@ -150,12 +154,6 @@ QImage GameboyCamera::colorize_image(unsigned int image_id, unsigned int palette
     return image;
 }
 
-/**
- * @brief colorize a thumbnail image
- * @param image id
- * @param palette id
- * @return colorized image
- */
 QImage GameboyCamera::colorize_image_small(unsigned int image_id, unsigned int palette_id) {
     QImage image(32, 32, QImage::Format_RGB32);
 
@@ -172,11 +170,6 @@ QImage GameboyCamera::colorize_image_small(unsigned int image_id, unsigned int p
     return image;
 }
 
-/**
- * @brief create color palette from raw color information
- * @param palette_id
- * @return image showing color palette
- */
 QImage GameboyCamera::create_color_palette(unsigned int palette_id) {
     QImage image(32*4, 32, QImage::Format_RGB32);
 
@@ -193,117 +186,55 @@ QImage GameboyCamera::create_color_palette(unsigned int palette_id) {
     return image;
 }
 
-/**
- * @brief update the color of the images by the selected color palette
- * @param palette_id
- */
 void GameboyCamera::update_color_images(int palette_id) {
+    if (palette_id < 0 || palette_id >= int(color_templates.size() / 12)) return;
     for(unsigned int i=0; i<5; i++) {
         for(unsigned int j=0; j<6; j++) {
             QPixmap pixmap = QPixmap::fromImage(this->colorize_image(i*6+j, palette_id));
-            reinterpret_cast<QLabel*>(picture_layout->itemAtPosition(i, j)->widget())->setPixmap(pixmap);
+            qobject_cast<QLabel*>(picture_layout->itemAtPosition(i, j)->widget())->setPixmap(pixmap);
         }
     }
 }
 
-/**
- * @brief Store all images to disk
- */
+int GameboyCamera::export_images(const QString& folder, bool thumbnails) {
+    bool overwrite_all = false;
+    int count = 0;
+    const auto palette = unsigned(qMax(0, list_palettes->currentRow()));
+    for (unsigned i = 0; i < 30; ++i) {
+        const auto filename = QStringLiteral("%1_%2.png").arg(i + 1, 2, 10, QLatin1Char('0'))
+            .arg(thumbnails ? "small" : "large");
+        const auto target = QDir(folder).filePath(filename);
+        if (QFile::exists(target) && !overwrite_all) {
+            QMessageBox question(QMessageBox::Question, tr("Replace image?"), tr("%1 already exists. Replace it?").arg(filename),
+                QMessageBox::Yes | QMessageBox::No | QMessageBox::YesToAll | QMessageBox::Cancel, this);
+            question.setDefaultButton(QMessageBox::No);
+            const auto answer = question.exec();
+            if (answer == QMessageBox::Cancel) return -1;
+            if (answer == QMessageBox::No) continue;
+            overwrite_all = answer == QMessageBox::YesToAll;
+        }
+        const auto image = thumbnails ? colorize_image_small(i, palette) : colorize_image(i, palette);
+        QSaveFile file(target);
+        if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit()) {
+            QMessageBox error(QMessageBox::Critical, tr("Export failed"), tr("Could not save %1: %2").arg(target, file.errorString()), QMessageBox::Ok, this);
+            error.setTextFormat(Qt::PlainText);
+            error.exec();
+            return -1;
+        }
+        ++count;
+    }
+    return count;
+}
+
 void GameboyCamera::save_images() {
-    QString folder = QFileDialog::getExistingDirectory(this, tr("Select save location"));
-    if(folder.length() == 0) {
-        return;
+    const auto folder = QFileDialog::getExistingDirectory(this, tr("Choose image export folder"));
+    if (folder.isEmpty()) return;
+    int count = export_images(folder, false);
+    if (count < 0) return;
+    if (QMessageBox::question(this, tr("Export thumbnails?"), tr("Also export the 32 × 32 pixel thumbnails?")) == QMessageBox::Yes) {
+        const int thumbnails = export_images(folder, true);
+        if (thumbnails < 0) return;
+        count += thumbnails;
     }
-
-    unsigned int count = 0;
-
-    // store large images
-    bool overwrite_ask = true;
-    for(unsigned int i=0; i<30; i++) {
-        QImage image = this->colorize_image(i, this->list_palettes->currentRow());
-        QString filename = tr("%1_large.png").arg(i+1,2,10,QLatin1Char('0'));
-        QString target = folder + QDir::separator() + filename;
-
-        if(QFile::exists(target) && overwrite_ask == true) {
-            QMessageBox msg_box;
-            msg_box.setIcon(QMessageBox::Question);
-            msg_box.setText("File " + filename + " already exists.");
-            msg_box.setInformativeText("Are you sure you want to overwrite this file?");
-            msg_box.setStandardButtons(QMessageBox::Yes | QMessageBox::No | QMessageBox::YesToAll | QMessageBox::Cancel);
-            msg_box.setDefaultButton(QMessageBox::Yes);
-            msg_box.setWindowIcon(QIcon(":/assets/img/logo.ico"));
-            int ret = msg_box.exec();
-
-            if(ret == QMessageBox::Cancel) {
-                return;
-            }
-
-            if(ret == QMessageBox::YesToAll) {
-                overwrite_ask = false;
-            }
-
-            if(ret == QMessageBox::Yes || ret == QMessageBox::YesToAll) {
-                count++;
-                image.save(target);
-                continue;
-            }
-        }
-
-        count++;
-        image.save(target);
-    }
-
-    QMessageBox msg_box;
-    msg_box.setIcon(QMessageBox::Question);
-    msg_box.setText("Store thumbnail images");
-    msg_box.setInformativeText("There are also 32x32 px thumbnails of the images available. Would you like to store these as well?");
-    msg_box.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-    msg_box.setDefaultButton(QMessageBox::Yes);
-    msg_box.setWindowIcon(QIcon(":/assets/img/logo.ico"));
-    int ret = msg_box.exec();
-
-    if(ret == QMessageBox::Yes) {
-        // store small images
-        bool overwrite_ask = true;
-        for(unsigned int i=0; i<30; i++) {
-            QImage image = this->colorize_image_small(i, this->list_palettes->currentRow());
-            QString filename = tr("%1_small.png").arg(i+1,2,10,QLatin1Char('0'));
-            QString target = folder + QDir::separator() + filename;
-
-            if(QFile::exists(target) && overwrite_ask == true) {
-                QMessageBox msg_box;
-                msg_box.setIcon(QMessageBox::Question);
-                msg_box.setText("File " + filename + " already exists.");
-                msg_box.setInformativeText("Are you sure you want to overwrite this file?");
-                msg_box.setStandardButtons(QMessageBox::Yes | QMessageBox::No | QMessageBox::YesToAll | QMessageBox::Cancel);
-                msg_box.setDefaultButton(QMessageBox::Yes);
-                msg_box.setWindowIcon(QIcon(":/assets/img/logo.ico"));
-                int ret = msg_box.exec();
-
-                if(ret == QMessageBox::Cancel) {
-                    return;
-                }
-
-                if(ret == QMessageBox::YesToAll) {
-                    overwrite_ask = false;
-                }
-
-                if(ret == QMessageBox::Yes || ret == QMessageBox::YesToAll) {
-                    count++;
-                    image.save(target);
-                    continue;
-                }
-            }
-
-            count++;
-            image.save(target);
-        }
-    }
-
-    QMessageBox msg_box_done(QMessageBox::Information,
-            "Done",
-            tr("Succesfully saved %1 files to disk.").arg(count),
-            QMessageBox::Ok, this);
-    msg_box_done.setWindowFlags(Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint | Qt::WindowCloseButtonHint);
-    msg_box_done.exec();
+    QMessageBox::information(this, tr("Export complete"), tr("Saved %1 images.").arg(count));
 }

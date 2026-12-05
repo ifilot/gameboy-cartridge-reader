@@ -19,1028 +19,660 @@
  ****************************************************************************/
 
 #include "mainwindow.h"
+#include "applicationlog.h"
+#include "logwindow.h"
+#include "gameboycamera.h"
+#include "config.h"
+#include "uistyle.h"
 
-/**
- * @brief      Class for main window.
+#include <QApplication>
+#include <QClipboard>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QSerialPortInfo>
+#include <QStatusBar>
+#include <QSysInfo>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <stdexcept>
+
+namespace {
+/** @brief Create selectable plain text, preventing device/file text from becoming markup.
+ * @param[in] text Initial label contents.
+ * @return Unparented label; its destination layout takes ownership.
  */
-MainWindow::MainWindow(const std::shared_ptr<QStringList> _log_messages) :
-    log_messages(_log_messages)
+QLabel* plain_label(const QString& text = {})
 {
-    // log window
-    this->log_window = std::make_unique<LogWindow>(this->log_messages);
-    this->log_window->setWindowTitle("Debug log");
-    this->log_window->setWindowIcon(QIcon(":/assets/img/logo.ico"));
+    auto* label = new QLabel(text);
+    label->setTextFormat(Qt::PlainText);
+    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    label->setWordWrap(true);
+    return label;
+}
+/** @brief Limit actions to implemented mapper families.
+ * @param[in] mapper Internal mapper index.
+ * @return True for ROM-only, MBC1/2/3/5 and Camera's compatible ROM banking.
+ */
+bool supported_mapper(unsigned int mapper) { return mapper == 0 || mapper == 1 || mapper == 2 || mapper == 3 || mapper == 5; }
+/** @brief Read a bounded, fixed-size input before starting hardware work.
+ * @param[in] path Local file or Qt resource path.
+ * @param[in] expected_size Exact required byte count.
+ * @return Complete contents; throw on size or I/O failure.
+ */
+QByteArray read_file(const QString& path, qsizetype expected_size)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) throw std::runtime_error(file.errorString().toStdString());
+    if (file.size() != expected_size) throw std::runtime_error(QStringLiteral("This file must contain exactly %1 bytes.").arg(expected_size).toStdString());
+    const auto bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError) throw std::runtime_error(file.errorString().toStdString());
+    return bytes;
+}
+/** @brief Replace a backup atomically; throw if writing or commit fails.
+ * @param[in] path User-selected destination.
+ * @param[in] data Complete backup data.
+ */
+void save_file(const QString& path, const QByteArray& data)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+        throw std::runtime_error(file.errorString().toStdString());
+}
+/** @brief Make a cross-platform filename suggestion from an untrusted cartridge title.
+ * @param[in] title Decoded cartridge title.
+ * @return Sanitized base name, with a nonempty fallback.
+ */
+QString safe_title(const QString& title)
+{
+    auto name = title;
+    name.replace(QRegularExpression(QStringLiteral(R"([\\/:*?"<>|\x00-\x1f])")), "_");
+    name = name.trimmed();
+    return name.isEmpty() ? QStringLiteral("cartridge") : name;
+}
+}
 
-    // build menu
-    this->build_dropdown_menu();
-
-    // create interface
-    this->create_interface();
-
-    // set button connections
-    connect(this->button_scan_ports, SIGNAL (released()), this, SLOT (scan_com_devices()));
-    connect(this->button_select_serial, SIGNAL (released()), this, SLOT (select_com_port()));
-    connect(this->button_read_cartridge, SIGNAL (released()), this, SLOT (read_cartridge()));
-    connect(this->button_read_header, SIGNAL (released()), this, SLOT (read_header()));
-    connect(this->button_read_ram, SIGNAL(released()), this, SLOT(read_ram()));
-    connect(this->button_restore_ram, SIGNAL(released()), this, SLOT(write_ram()));
-
-    // set icon
+MainWindow::MainWindow(ApplicationLog& log, QWidget* parent) : QMainWindow(parent), log_(log)
+{
+    setWindowTitle(tr("Game Boy Cartridge Reader"));
     setWindowIcon(QIcon(":/assets/img/logo.ico"));
-
-    // status bar
-    statusBar()->showMessage("Ready");
+    setObjectName("mainWindow");
+    resize(980, 470);
+    log_window_ = new LogWindow(log_, this);
+    build_interface();
+    clear_header();
+    scan_ports();
+    qInfo().noquote() << diagnostics();
 }
 
-/**
- * @brief function that runs when window is closed
- * @param event
- */
-void MainWindow::closeEvent(QCloseEvent *event) {
-    UNUSED(event);
+MainWindow::~MainWindow()
+{
+    if (job_) {
+        job_->requestInterruption();
+        job_->wait();
+    }
 }
 
-/****************************************************************************
- *  GRAPHICAL USER INTERFACE BUILDER ROUTINES
- ****************************************************************************/
+void MainWindow::build_interface()
+{
+    using ui::Glyph;
+    auto* file_menu = menuBar()->addMenu(tr("&File"));
+    auto* camera = file_menu->addAction(ui::icon(Glyph::Camera), tr("Open Game Boy Camera save…"));
+    connect(camera, &QAction::triggered, this, [this] {
+        const auto path = QFileDialog::getOpenFileName(this, tr("Open camera save"), {}, tr("Save files (*.sav)"));
+        if (path.isEmpty()) return;
+        try {
+            auto* viewer = new GameboyCamera(read_file(path, 131072), this);
+            viewer->setWindowFlag(Qt::Window);
+            viewer->setAttribute(Qt::WA_DeleteOnClose);
+            viewer->show();
+        } catch (const std::exception& error) { show_error(tr("Could not open camera save"), QString::fromUtf8(error.what())); }
+    });
+    file_menu->addSeparator();
+    auto* quit = file_menu->addAction(ui::icon(Glyph::Power), tr("Quit"));
+    quit->setShortcut(QKeySequence::Quit);
+    connect(quit, &QAction::triggered, this, &QWidget::close);
+    auto* help = menuBar()->addMenu(tr("&Help"));
+    auto* logs = help->addAction(ui::icon(Glyph::Terminal), tr("Debug log…"));
+    logs->setShortcut(Qt::Key_F2);
+    connect(logs, &QAction::triggered, this, [this] { log_window_->show(); log_window_->raise(); log_window_->activateWindow(); });
+    auto* about = help->addAction(ui::icon(Glyph::Info), tr("About GBCR…"));
+    about->setObjectName("aboutAction");
+    connect(about, &QAction::triggered, this, &MainWindow::show_about);
 
-/**
- * @brief Build the GUI and connect all buttons to signals
- */
-void MainWindow::create_interface() {
-    QWidget* w = new QWidget(this);
-    this->setCentralWidget(w);
-    this->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
-
-    // create general layout
-    QHBoxLayout *main_layout = new QHBoxLayout();
-    w->setLayout(main_layout);
-
-    // create two columns
-    QWidget* container_left_column = new QWidget(this);
-    QWidget* container_middle_column = new QWidget(this);
-    QWidget* container_right_column = new QWidget(this);
-    QVBoxLayout *layout_left_column = new QVBoxLayout();
-    QVBoxLayout *layout_middle_column = new QVBoxLayout();
-    QVBoxLayout *layout_right_column = new QVBoxLayout();
-    main_layout->addWidget(container_left_column);
-    main_layout->addWidget(container_middle_column);
-    main_layout->addWidget(container_right_column);
-    container_left_column->setLayout(layout_left_column);
-    container_middle_column->setLayout(layout_middle_column);
-    container_right_column->setLayout(layout_right_column);
-
-    // build gameboy cartridge information layout
-    this->build_cartridge_information_menu(layout_left_column);
-
-    // build serial interface menu
-    this->build_serial_interface_menu(layout_middle_column);
-
-    // build data interface menu
-    this->build_data_interface_menu(layout_middle_column);
-
-    // interface for burning roms
-    this->build_burn_interface_menu(layout_right_column);
-}
-
-/**
-  * @brief Set dropdown menu
-  */
-void MainWindow::build_dropdown_menu() {
-    // create menu bar
-    QMenuBar *menuBar = new QMenuBar;
-
-    // add drop-down menus
-    QMenu *menuFile = menuBar->addMenu(tr("&File"));
-    QMenu *menuHelp = menuBar->addMenu(tr("&Help"));
-
-    // add actions to menus
-
-//    // debug menu for gameboy camera
-//    QAction *action_gameboy_camera = new QAction(menuFile);
-//    action_gameboy_camera->setText("Gameboy Camera");
-//    menuFile->addAction(action_gameboy_camera);
-//    connect(action_gameboy_camera, &QAction::triggered, this, &MainWindow::gameboy_camera_test);
-
-    // quit
-    QAction *action_quit = new QAction(menuFile);
-    action_quit->setText(tr("Quit"));
-    action_quit->setShortcuts(QKeySequence::Quit);
-    menuFile->addAction(action_quit);
-    connect(action_quit, &QAction::triggered, this, &MainWindow::exit);
-
-    // debug log
-    QAction *action_debug_log = new QAction(menuHelp);
-    action_debug_log->setText(tr("Debug Log"));
-    action_debug_log ->setShortcut(Qt::Key_F2);
-    menuHelp->addAction(action_debug_log);
-    connect(action_debug_log, &QAction::triggered, this, &MainWindow::show_debug_log);
-
-    // about
-    QAction *action_about = new QAction(menuHelp);
-    action_about->setText(tr("About"));
-    menuHelp->addAction(action_about);
-    action_about ->setShortcut(QKeySequence::WhatsThis);
-    connect(action_about, &QAction::triggered, this, &MainWindow::show_about);
-
-    // build menu
-    setMenuBar(menuBar);
-}
-
-/**
- * @brief Build GUI showing cartridge information
- * @param layout position where to put this part of the GUI
- */
-void MainWindow::build_cartridge_information_menu(QVBoxLayout* target_layout) {
-    // build cartridge information
-    QGroupBox* cartridge_container = new QGroupBox("Cartridge Information");
-    cartridge_container->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
-    QGridLayout *cartridge_layout = new QGridLayout();
-    cartridge_container->setLayout(cartridge_layout);
-    target_layout->addWidget(cartridge_container);
-
-    // add label titles
-    cartridge_layout->addWidget(new QLabel("<b>Cartridge Title</b>"), 0, 0);
-    cartridge_layout->addWidget(new QLabel("<b>Super Game Boy</b>"), 1, 0);
-    cartridge_layout->addWidget(new QLabel("<b>Game Boy Color</b>"), 2, 0);
-    cartridge_layout->addWidget(new QLabel("<b>Nintendo Logo</b>"), 3, 0);
-    cartridge_layout->addWidget(new QLabel("<b>Header Checksum</b>"), 4, 0);
-    cartridge_layout->addWidget(new QLabel("<b>ROM Checksum</b>"), 5, 0);
-    cartridge_layout->addWidget(new QLabel("<b>Mapper Type</b>"), 6, 0);
-    cartridge_layout->addWidget(new QLabel("<b>ROM size</b>"), 7, 0);
-    cartridge_layout->addWidget(new QLabel("<b>RAM size</b>"), 8, 0);
-
-    // add labels
-    this->label_cartridge_title = new QLabel();
-    this->label_super_game_boy = new QLabel();
-    this->label_gameboy_color = new QLabel();
-    this->label_nintendo_logo = new QLabel();
-    this->label_header_checksum = new QLabel();
-    this->label_rom_checksum = new QLabel();
-    this->label_cartridge_type = new QLabel();
-    this->label_rom_size = new QLabel();
-    this->label_ram_size = new QLabel();
-
-    // add widgets
-    cartridge_layout->addWidget(this->label_cartridge_title, 0, 1);
-    cartridge_layout->addWidget(this->label_super_game_boy, 1, 1);
-    cartridge_layout->addWidget(this->label_gameboy_color, 2, 1);
-    cartridge_layout->addWidget(this->label_nintendo_logo, 3, 1);
-    cartridge_layout->addWidget(this->label_header_checksum, 4, 1);
-    cartridge_layout->addWidget(this->label_rom_checksum, 5, 1);
-    cartridge_layout->addWidget(this->label_cartridge_type, 6, 1);
-    cartridge_layout->addWidget(this->label_rom_size, 7, 1);
-    cartridge_layout->addWidget(this->label_ram_size, 8, 1);
-}
-
-/**
- * @brief Build GUI showing serial port interface
- * @param layout position where to put this part of the GUI
- */
-void MainWindow::build_serial_interface_menu(QVBoxLayout* target_layout) {
-    // create interface for serial ports
-    QGroupBox* serial_container = new QGroupBox("Serial interface");
-    serial_container->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
-    QVBoxLayout *layout_serial_vertical = new QVBoxLayout();
-    serial_container->setLayout(layout_serial_vertical);
-    QHBoxLayout *serial_layout = new QHBoxLayout();
-    target_layout->addWidget(serial_container);
-    QWidget* container_serial_interface_selector = new QWidget();
-    container_serial_interface_selector->setLayout(serial_layout);
-    layout_serial_vertical->addWidget(container_serial_interface_selector);
-    QLabel* comportlabel = new QLabel(tr("COM port"));
-    serial_layout->addWidget(comportlabel);
-    this->combobox_serial_ports = new QComboBox(this);
-    serial_layout->addWidget(this->combobox_serial_ports);
-    this->button_scan_ports = new QPushButton(tr("Scan"));
-    serial_layout->addWidget(this->button_scan_ports);
-    this->button_select_serial = new QPushButton(tr("Select"));
-    this->button_select_serial->setEnabled(false);
-    serial_layout->addWidget(this->button_select_serial);
-
-    // create interface for currently selected com port
-    QWidget* serial_selected_container = new QWidget();
-    QHBoxLayout *serial_selected_layout = new QHBoxLayout();
-    serial_selected_container->setLayout(serial_selected_layout);
-    this->label_serial = new QLabel(tr("Please select a COM port from the menu above"));
-    serial_selected_layout->addWidget(this->label_serial);
-    this->label_board_id = new QLabel();
-    serial_selected_layout->addWidget(this->label_board_id);
-    layout_serial_vertical->addWidget(serial_selected_container);
-}
-
-/**
- * @brief Build GUI showing rom extraction and ram reading/writing
- * @param layout position where to put this part of the GUI
- */
-void MainWindow::build_data_interface_menu(QVBoxLayout* target_layout) {
-    // read and store data
-    QGroupBox* data_container = new QGroupBox("Cartridge Interface");
-    QGridLayout *data_layout = new QGridLayout();
-    data_container->setLayout(data_layout);
-    target_layout->addWidget(data_container);
-    this->button_read_header = new QPushButton(tr("Read header"));
-    data_layout->addWidget(this->button_read_header, 0, 0);
-    this->button_read_header->setEnabled(false);
-    this->button_read_cartridge = new QPushButton(tr("Backup ROM"));
-    data_layout->addWidget(this->button_read_cartridge, 0, 1);
-    this->button_read_cartridge->setEnabled(false);
-    this->button_read_ram = new QPushButton(tr("Backup RAM"));
-    data_layout->addWidget(this->button_read_ram, 1, 0);
-    this->button_read_ram->setEnabled(false);
-    this->button_restore_ram = new QPushButton(tr("Restore RAM"));
-    data_layout->addWidget(this->button_restore_ram, 1, 1);
-    this->button_restore_ram->setEnabled(false);
-
-    // build progress indicator
-    this->progress_bar_load = new QProgressBar();
-    data_layout->addWidget(this->progress_bar_load, 2, 0, 1, 2);
-}
-
-/**
- * @brief Build GUI showing cart flashing
- * @param layout position where to put this part of the GUI
- */
-void MainWindow::build_burn_interface_menu(QVBoxLayout* target_layout) {
-    // create interface for serial ports
-    QGroupBox* burn_container = new QGroupBox("Flash Cartridge");
-    burn_container->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
-    QVBoxLayout *layout_vertical = new QVBoxLayout();
-    burn_container->setLayout(layout_vertical);
-    target_layout->addWidget(burn_container);
-
-    this->label_cartridge_image = new QLabel();
-    QPixmap pixmap(":/assets/img/gameboy_cartridge_blank.png");
-    this->label_cartridge_image->setPixmap(pixmap);
-    this->label_cartridge_image->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
-
-    layout_vertical->addWidget(this->label_cartridge_image);
-
-    // flash rom
-    this->button_flash_rom = new QToolButton();
-    layout_vertical->addWidget(this->button_flash_rom);
-
-    this->menu_flash_rom = new QMenu(tr("Flash ROM"));
-    this->button_flash_rom->setMenu(this->menu_flash_rom);
-    this->button_flash_rom->setText(tr("Flash ROM"));
-    this->button_flash_rom->setPopupMode(QToolButton::MenuButtonPopup);
-
-    // populate drop-down menu with roms
-    static const std::vector<std::pair<std::string, std::string>> roms = {
-        {"Select ROM from file", ""},
-        {"Flappybird", ":/assets/roms/flappybird.gb"},
-        {"Quartet", ":/assets/roms/quartet.gb"},
-        {"Diagnostics cartridge", ":/assets/roms/diagnostics.gb"}
+    auto* central = new QWidget;
+    setCentralWidget(central);
+    auto* layout = new QVBoxLayout(central);
+    layout->setContentsMargins(14, 14, 14, 10);
+    layout->setSpacing(12);
+    auto* columns = new QHBoxLayout;
+    columns->setSpacing(12);
+    layout->addLayout(columns, 1);
+    auto tall = [](QPushButton* button, Glyph glyph) {
+        button->setIcon(ui::icon(glyph));
+        button->setMinimumHeight(34);
     };
 
-    for(const auto& rom : roms) {
-        std::cout << rom.second << std::endl;
-        QAction* action = new QAction(this->menu_flash_rom);
-        action->setData(QVariant(QString(rom.second.c_str())));
-        action->setText(tr(rom.first.c_str()));
-        action->setEnabled(false);
-        connect(action, SIGNAL(triggered()), this, SLOT(flash_rom()));
-        this->menu_flash_rom->addAction(action);
-    }
-
-    this->progress_bar_flash = new QProgressBar();
-    layout_vertical->addWidget(this->progress_bar_flash);
-}
-
-/**
- * @brief Disable all interface boxes
- */
-void MainWindow::disable_all_buttons() {
-    this->button_select_serial->setEnabled(false);
-    this->button_scan_ports->setEnabled(false);
-    this->button_read_cartridge->setEnabled(false);
-    this->button_read_header->setEnabled(false);
-
-    // disable the following buttons based on cartridge settings
-    this->button_flash_rom->setEnabled(false);
-    this->button_read_ram->setEnabled(false);
-    this->button_restore_ram->setEnabled(false);
-}
-
-/**
- * @brief Enable all interface boxes
- */
-void MainWindow::enable_all_buttons() {
-    this->button_select_serial->setEnabled(true);
-    this->button_scan_ports->setEnabled(true);
-    this->button_read_cartridge->setEnabled(true);
-    this->button_read_header->setEnabled(true);
-
-    if(this->gameboydata.get_ram_size_kb(this->header[0x149]) > 0) {
-        this->button_read_ram->setEnabled(true);
-        this->button_restore_ram->setEnabled(true);
-    }
-
-    this->button_flash_rom->setEnabled(true);
-}
-
-/****************************************************************************
- *  PRIVATE HELPER ROUTINES
- ****************************************************************************/
-
-/**
- * @brief Parse cartridge header data and populate cartridge information
- */
-void MainWindow::parse_header_data() {
-    // set game title
-    this->label_cartridge_type->setText(this->gameboydata.get_type(this->header[0x147]).c_str());
-    this->label_cartridge_title->setText(this->header.mid(0x134, 16));
-
-    // set game data
-    if((uint8_t)this->header[0x146] == 0x03) {
-        this->label_super_game_boy->setText("Yes");
-    } else {
-        this->label_super_game_boy->setText("No");
-    }
-
-    if((uint8_t)this->header[0x143] == 0x80 || (uint8_t)this->header[0x143] == 0xC0) {
-        this->label_gameboy_color->setText("Yes");
-    } else {
-        this->label_gameboy_color->setText("No");
-    }
-
-    // check presence Nintendo logo
-    std::vector<uint8_t> nintendo_logo =
-        {0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B, 0x03, 0x73, 0x00, 0x83, 0x00, 0x0C, 0x00, 0x0D,
-         0x00, 0x08, 0x11, 0x1F, 0x88, 0x89, 0x00, 0x0E, 0xDC, 0xCC, 0x6E, 0xE6, 0xDD, 0xDD, 0xD9, 0x99,
-         0xBB, 0xBB, 0x67, 0x63, 0x6E, 0x0E, 0xEC, 0xCC, 0xDD, 0xDC, 0x99, 0x9F, 0xBB, 0xB9, 0x33, 0x3E};
-    bool flag = true;
-    for(unsigned int i=0; i<nintendo_logo.size(); i++) {
-        if((uint8_t)this->header[0x104 + i] != nintendo_logo[i]) {
-            flag = false;
-            break;
+    // Column 1: what the reader found on the cartridge.
+    auto* details = new ui::Card(Glyph::Cartridge, tr("Cartridge"));
+    auto* title = plain_label(QString::fromUtf8("—"));
+    title->setObjectName("cartridgeField0");
+    auto title_font = title->font();
+    title_font.setBold(true);
+    title_font.setPointSizeF(title_font.pointSizeF() + 5);
+    title->setFont(title_font);
+    fields_[0] = title;
+    details->body()->addWidget(title);
+    auto* grid = new QGridLayout;
+    grid->setHorizontalSpacing(8);
+    grid->setVerticalSpacing(5);
+    grid->setColumnMinimumWidth(1, 16);
+    grid->setColumnStretch(2, 1);
+    const QString sections[] = { tr("Hardware"), tr("Compatibility"), tr("Integrity") };
+    const QString labels[] = { {}, tr("Mapper"), tr("ROM size"), tr("Save memory"), tr("Super Game Boy"),
+        tr("Game Boy Color"), tr("Nintendo logo"), tr("Header checksum"), tr("ROM checksum") };
+    int row = 0;
+    for (size_t i = 1; i < fields_.size(); ++i) {
+        if (i == 1 || i == 4 || i == 6) {
+            auto* caption = new QLabel(sections[i == 1 ? 0 : i == 4 ? 1 : 2].toUpper());
+            auto font = caption->font();
+            font.setBold(true);
+            font.setPointSizeF(font.pointSizeF() - 1.5);
+            font.setLetterSpacing(QFont::PercentageSpacing, 106);
+            caption->setFont(font);
+            ui::mute(caption);
+            caption->setContentsMargins(0, i == 1 ? 2 : 10, 0, 2);
+            grid->addWidget(caption, row++, 0, 1, 3);
         }
+        auto* label = new QLabel(labels[i]);
+        ui::mute(label);
+        field_icons_[i] = new QLabel;
+        field_icons_[i]->setFixedSize(16, 16);
+        field_icons_[i]->setObjectName(QStringLiteral("cartridgeMark%1").arg(i));
+        fields_[i] = plain_label(QString::fromUtf8("—"));
+        fields_[i]->setObjectName(QStringLiteral("cartridgeField%1").arg(i));
+        grid->addWidget(label, row, 0);
+        grid->addWidget(field_icons_[i], row, 1, Qt::AlignVCenter);
+        grid->addWidget(fields_[i], row++, 2);
     }
-    if(flag) {
-        this->label_nintendo_logo->setText("<font color=\"green\">Valid</font>");
+    details->body()->addLayout(grid);
+    details->body()->addStretch();
+    columns->addWidget(details, 4);
+
+    // Column 2: the reader connection, then what to do with the inserted cartridge.
+    auto* reader_tools = new QVBoxLayout;
+    reader_tools->setSpacing(12);
+    columns->addLayout(reader_tools, 4);
+    auto* connection_box = new ui::Card(Glyph::Usb, tr("Reader"));
+    auto* port_row = new QHBoxLayout;
+    port_row->setSpacing(6);
+    ports_ = new QComboBox;
+    ports_->setObjectName("serialPorts");
+    ports_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    ports_->setMinimumContentsLength(10);
+    auto* port_label = new QLabel(tr("&Port"));
+    port_label->setBuddy(ports_);
+    port_row->addWidget(port_label);
+    port_row->addWidget(ports_, 1);
+    refresh_ = new QPushButton; refresh_->setObjectName("refreshPorts");
+    refresh_->setIcon(ui::icon(Glyph::Refresh));
+    refresh_->setToolTip(tr("Refresh the list of serial ports"));
+    refresh_->setAccessibleName(tr("Refresh"));
+    port_row->addWidget(refresh_);
+    connection_box->body()->addLayout(port_row);
+    auto* status_row = new QHBoxLayout;
+    status_row->setSpacing(8);
+    connection_icon_ = new QLabel;
+    connection_icon_->setFixedSize(12, 12);
+    connection_ = plain_label(); connection_->setObjectName("connectionStatus");
+    connection_->setWordWrap(false);
+    auto connection_font = connection_->font();
+    connection_font.setBold(true);
+    connection_->setFont(connection_font);
+    connect_ = new QPushButton(tr("Connect")); connect_->setObjectName("connectReader");
+    connect_->setMinimumWidth(116);
+    status_row->addWidget(connection_icon_);
+    status_row->addWidget(connection_, 1);
+    status_row->addWidget(connect_);
+    connection_box->body()->addLayout(status_row);
+    reader_ = plain_label(tr("Connect your GBCR, then choose its serial port."));
+    ui::mute(reader_, true);
+    connection_box->body()->addWidget(reader_);
+    set_connection(tr("Not connected"), false);
+    connect(refresh_, &QPushButton::clicked, this, &MainWindow::scan_ports);
+    connect(connect_, &QPushButton::clicked, this, &MainWindow::toggle_connection);
+    connect(ports_, &QComboBox::currentIndexChanged, this, &MainWindow::update_actions);
+    reader_tools->addWidget(connection_box);
+
+    auto* operations = new ui::Card(Glyph::Transfer, tr("Cartridge operations"));
+    auto* actions = new QGridLayout;
+    actions->setSpacing(8);
+    header_button_ = new QPushButton(tr("Read header")); header_button_->setObjectName("readHeader");
+    rom_button_ = new QPushButton(tr("Back up ROM…")); rom_button_->setObjectName("backupRom");
+    save_button_ = new QPushButton(tr("Back up save…")); save_button_->setObjectName("backupSave");
+    restore_button_ = new QPushButton(tr("Restore save…")); restore_button_->setObjectName("restoreSave");
+    tall(header_button_, Glyph::Search);
+    tall(rom_button_, Glyph::Download);
+    tall(save_button_, Glyph::Save);
+    tall(restore_button_, Glyph::Upload);
+    actions->addWidget(header_button_, 0, 0);
+    actions->addWidget(rom_button_, 0, 1);
+    actions->addWidget(save_button_, 1, 0);
+    actions->addWidget(restore_button_, 1, 1);
+    actions->setColumnStretch(0, 1);
+    actions->setColumnStretch(1, 1);
+    operations->body()->addLayout(actions);
+    instruction_ = plain_label();
+    ui::mute(instruction_, true);
+    operations->body()->addWidget(instruction_);
+    operations->body()->addStretch();
+    header_button_->setToolTip(tr("Read cartridge information before choosing a backup or restore operation."));
+    rom_button_->setToolTip(tr("Read the whole ROM and save it as a .gb or .gbc file."));
+    save_button_->setToolTip(tr("Read the cartridge's save memory and store it as a .sav file."));
+    restore_button_->setToolTip(tr("Overwrite the save stored on the cartridge with a compatible .sav file."));
+    reader_tools->addWidget(operations, 1);
+    connect(header_button_, &QPushButton::clicked, this, [this] { start_job(Task::Header); });
+    connect(rom_button_, &QPushButton::clicked, this, [this] { backup(false); });
+    connect(save_button_, &QPushButton::clicked, this, [this] { backup(true); });
+    connect(restore_button_, &QPushButton::clicked, this, &MainWindow::restore_save);
+
+    // Column 3: programming the writable homebrew cartridge.
+    auto* flash_box = new ui::Card(Glyph::Chip, tr("Flash cartridge"));
+    auto* cartridge_image = new QLabel;
+    cartridge_image->setPixmap(ui::cartridge_art(QSize(112, 126), devicePixelRatioF()));
+    cartridge_image->setAlignment(Qt::AlignCenter);
+    flash_box->body()->addWidget(cartridge_image);
+    auto* chip = new QLabel(tr("SST39SF0x0 · 32 KiB"));
+    chip->setAlignment(Qt::AlignCenter);
+    ui::mute(chip, true);
+    flash_box->body()->addWidget(chip);
+    flash_box->body()->addSpacing(4);
+    bundled_ = new QComboBox;
+    bundled_->setObjectName("bundledRoms");
+    bundled_->addItem(tr("Select bundled ROM…"), QString());
+    bundled_->addItem(tr("Flappybird"), ":/assets/roms/flappybird.gb");
+    bundled_->addItem(tr("Quartet"), ":/assets/roms/quartet.gb");
+    bundled_->addItem(tr("Diagnostics cartridge"), ":/assets/roms/diagnostics.gb");
+    flash_box->body()->addWidget(bundled_);
+    browse_rom_ = new QPushButton(tr("Browse ROM…")); browse_rom_->setObjectName("chooseRom");
+    browse_rom_->setIcon(ui::icon(Glyph::Folder));
+    flash_box->body()->addWidget(browse_rom_);
+    flash_file_ = plain_label();
+    ui::mute(flash_file_, true);
+    flash_box->body()->addWidget(flash_file_);
+    flash_box->body()->addStretch();
+    flash_button_ = new QPushButton(tr("Write and verify ROM…")); flash_button_->setObjectName("flashRom");
+    tall(flash_button_, Glyph::Bolt);
+    flash_button_->setToolTip(tr("Erase the cartridge, write the selected ROM, and verify every byte."));
+    flash_box->body()->addWidget(flash_button_);
+    columns->addWidget(flash_box, 3);
+    connect(browse_rom_, &QPushButton::clicked, this, &MainWindow::choose_flash_file);
+    connect(bundled_, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (index == 0) { flash_data_.clear(); flash_file_->clear(); }
+        else {
+            try {
+                flash_data_ = read_file(bundled_->currentData().toString(), 32768);
+                flash_file_->setText(tr("%1 · %2 bytes").arg(bundled_->currentText()).arg(flash_data_.size()));
+            } catch (const std::exception& error) { flash_data_.clear(); show_error(tr("Could not load ROM"), QString::fromUtf8(error.what())); }
+        }
+        update_actions();
+    });
+    connect(flash_button_, &QPushButton::clicked, this, &MainWindow::flash_rom);
+
+    // Full-width strip: progress of the running operation.
+    auto* progress_row = new QHBoxLayout;
+    progress_row->setSpacing(10);
+    phase_ = plain_label(tr("Ready")); phase_->setObjectName("operationStatus");
+    phase_->setWordWrap(false);
+    progress_ = new QProgressBar; progress_->setObjectName("operationProgress");
+    progress_->setRange(0, 100); progress_->setValue(0);
+    progress_->setTextVisible(false);
+    progress_row->addWidget(phase_);
+    progress_row->addWidget(progress_, 1);
+    cancel_ = new QPushButton(tr("Cancel")); cancel_->setObjectName("cancelOperation");
+    cancel_->setIcon(ui::icon(Glyph::Stop));
+    cancel_->setToolTip(tr("Stop after the current block. A write may be incomplete."));
+    progress_row->addWidget(cancel_);
+    connect(cancel_, &QPushButton::clicked, this, [this] {
+        if (job_) { job_->requestInterruption(); cancel_->setEnabled(false); phase_->setText(tr("Cancelling after the current block…")); }
+    });
+    layout->addLayout(progress_row);
+    statusBar()->setSizeGripEnabled(true);
+}
+
+void MainWindow::set_field(size_t index, const QString& text, Mark mark)
+{
+    auto* field = fields_[index];
+    field->setText(text);
+    auto palette = field->palette();
+    const bool placeholder = text == QString::fromUtf8("—");
+    palette.setColor(QPalette::WindowText, ui::colour(mark == Mark::Bad ? ui::Tone::Bad : placeholder ? ui::Tone::Muted : ui::Tone::Text));
+    field->setPalette(palette);
+    auto* icon = field_icons_[index];
+    if (!icon) return;
+    QIcon mark_icon;
+    switch (mark) {
+    case Mark::Good: mark_icon = ui::icon(ui::Glyph::CheckCircle, ui::Tone::Good); break;
+    case Mark::Bad: mark_icon = ui::icon(ui::Glyph::CrossCircle, ui::Tone::Bad); break;
+    case Mark::Pending: mark_icon = ui::icon(ui::Glyph::Clock, ui::Tone::Muted); break;
+    case Mark::Off: mark_icon = ui::icon(ui::Glyph::Minus, ui::Tone::Muted); break;
+    case Mark::None: icon->clear(); return;
+    }
+    icon->setPixmap(mark_icon.pixmap(icon->size(), devicePixelRatioF()));
+}
+
+void MainWindow::set_connection(const QString& text, bool good, bool warn)
+{
+    connection_->setText(text);
+    const auto tone = warn ? ui::Tone::Warning : good ? ui::Tone::Good : ui::Tone::Muted;
+    connection_icon_->setPixmap(ui::icon(ui::Glyph::Dot, tone).pixmap(connection_icon_->size(), devicePixelRatioF()));
+}
+
+void MainWindow::scan_ports()
+{
+    if (job_ || connected_) return;
+    const auto selected = ports_->currentData().toString();
+    ports_->clear();
+    auto devices = QSerialPortInfo::availablePorts();
+    std::sort(devices.begin(), devices.end(), [](const auto& a, const auto& b) { return a.portName() < b.portName(); });
+    for (const auto& port : devices) {
+        const bool avr = port.vendorIdentifier() == 0x2341 && port.productIdentifier() == 0x0036;
+        const bool ftdi = port.vendorIdentifier() == 0x0403 && port.productIdentifier() == 0x6001;
+        if (!avr && !ftdi) continue;
+        ports_->addItem(QStringLiteral("%1 — %2").arg(port.portName(), port.description()), port.portName());
+        ports_->setItemData(ports_->count() - 1, avr ? 115200 : 512000, Qt::UserRole + 1);
+    }
+    const int previous = ports_->findData(selected);
+    if (previous >= 0) ports_->setCurrentIndex(previous);
+    if (!ports_->count()) {
+        ports_->setPlaceholderText(tr("No ports found"));
+        reader_->setText(tr("Connect your GBCR and choose Refresh. If Windows reports an unknown USB device, check firmware and USB first."));
+    } else reader_->setText(tr("Select your GBCR and connect. Other devices may share these USB IDs."));
+    update_actions();
+}
+
+void MainWindow::update_actions()
+{
+    const bool busy = job_ != nullptr;
+    const bool identified = header_.size() == 0x150;
+    const bool mapper = identified && supported_mapper(cartridge_.get_mapper_id());
+    const bool ram = identified && mapper && cartridge_.get_ram_size_kb(uint8_t(header_[0x149])) > 0;
+    ports_->setEnabled(!busy && !connected_);
+    refresh_->setEnabled(!busy && !connected_);
+    connect_->setEnabled(!busy && (connected_ || ports_->currentIndex() >= 0));
+    connect_->setText(connected_ ? tr("Disconnect") : tr("Connect"));
+    connect_->setIcon(ui::icon(connected_ ? ui::Glyph::Unplug : ui::Glyph::Plug));
+    header_button_->setEnabled(connected_ && !busy);
+    rom_button_->setEnabled(connected_ && !busy && mapper);
+    save_button_->setEnabled(connected_ && !busy && ram);
+    restore_button_->setEnabled(connected_ && !busy && ram);
+    const bool rom_selected = flash_data_.size() == 32768;
+    flash_button_->setEnabled(connected_ && !busy && rom_selected);
+    flash_file_->setVisible(rom_selected);
+    instruction_->setVisible(!instruction_->text().isEmpty());
+    cancel_->setEnabled(busy);
+    bundled_->setEnabled(!busy);
+    browse_rom_->setEnabled(!busy);
+}
+
+void MainWindow::toggle_connection()
+{
+    if (connected_) {
+        connected_ = false; clear_header();
+        set_connection(tr("Not connected"), false);
+        reader_->setText(tr("Select a reader and connect."));
+        update_actions(); return;
+    }
+    if (ports_->currentIndex() < 0) return;
+    port_ = ports_->currentData().toString();
+    baudrate_ = ports_->currentData(Qt::UserRole + 1).toInt();
+    start_job(Task::Connect);
+}
+
+void MainWindow::start_job(Task task)
+{
+    if (job_ || (task != Task::Connect && !connected_)) return;
+    if (task == Task::Header) clear_header();
+    CartridgeRequest request;
+    request.task = task; request.port = port_; request.baudrate = baudrate_;
+    if (header_.size() == 0x150) {
+        request.mapper = cartridge_.get_mapper_id();
+        request.rom_banks = cartridge_.get_nr_banks(uint8_t(header_[0x148]));
+        request.ram_kib = cartridge_.get_ram_size_kb(uint8_t(header_[0x149]));
+        request.ram_banks = cartridge_.get_nr_ram_banks(uint8_t(header_[0x149]));
+    }
+    request.payload = task == Task::FlashRom ? flash_data_ : task == Task::RestoreSave ? read_file(target_path_, request.ram_kib * 1024) : QByteArray();
+    task_ = task;
+    job_ = new CartridgeJob(std::move(request), this);
+    elapsed_.start();
+    progress_->setRange(0, 0);
+    phase_->setText(task == Task::Connect ? tr("Connecting to reader…") : tr("Starting operation…"));
+    connect(job_, &CartridgeJob::progress, this, [this](int done, int total, const QString& phase) {
+        progress_->setRange(0, total); progress_->setValue(done);
+        const auto seconds = elapsed_.elapsed() / 1000.0;
+        phase_->setText(tr("%1 · %2 / %3 blocks · %4 s").arg(phase).arg(done).arg(total).arg(seconds, 0, 'f', 1));
+    });
+    connect(job_, &QThread::finished, this, &MainWindow::finish_job);
+    update_actions();
+    job_->start();
+}
+
+void MainWindow::finish_job()
+{
+    auto* finished = job_;
+    finished->wait(); // Result access and QThread destruction are safe only after run() returns.
+    job_ = nullptr;
+    progress_->setRange(0, 100);
+    const auto error = finished->error();
+    const bool cancelled = finished->cancelled();
+    const auto bytes = finished->data();
+    const auto identity = finished->identity();
+    const auto build = finished->build_time();
+    finished->deleteLater();
+    if (task_ == Task::FlashRom) clear_header();
+    if (!error.isEmpty()) {
+        connected_ = false; clear_header();
+        set_connection(tr("Connection needs attention"), false, true);
+        reader_->setText(tr("Check the reader, then reconnect. Details are available in the debug log (F2)."));
+        phase_->setText(tr("Operation failed")); progress_->setValue(0);
+        show_error(tr("Reader operation failed"), error);
+    } else if (cancelled) {
+        phase_->setText(task_ == Task::FlashRom || task_ == Task::RestoreSave ? tr("Cancelled. The cartridge write may be incomplete.")
+            : task_ == Task::BackupRom || task_ == Task::BackupSave ? tr("Cancelled. No backup file was saved.") : tr("Reader operation cancelled."));
+        progress_->setValue(0);
     } else {
-        this->label_nintendo_logo->setText("<font color=\"red\">Invalid</font>");
-    }
-
-    // verify header checksum
-    uint8_t checksum = 0;
-    for(unsigned int i=0x134; i<=0x14C; i++) {
-        checksum -= (uint8_t)this->header[i] + 1;
-    }
-    if(checksum == (uint8_t)this->header[0x14D]) {
-        this->label_header_checksum->setText(tr("<font color=\"green\">0x") + tr("%1</font>").arg(checksum, 2, 16, QLatin1Char('0')).toUpper());
-    } else {
-        this->label_header_checksum->setText(tr("<font color=\"red\">0x") + tr("%1</font>").arg(checksum, 2, 16, QLatin1Char('0')).toUpper());
-    }
-
-    // show ROM checksum
-    this->label_rom_checksum->setText(tr("0x") + tr("%1%2")
-            .arg((uint8_t)this->header[0x014E], 2, 16, QLatin1Char('0'))
-            .arg((uint8_t)this->header[0x014F], 2, 16, QLatin1Char('0')).toUpper());
-
-    // set rom and ram size
-    this->label_rom_size->setText(this->gameboydata.get_rom_size(this->header[0x148]).c_str());
-    this->label_ram_size->setText(this->gameboydata.get_ram_size(this->header[0x149]).c_str());
-    this->num_sectors = this->gameboydata.get_nr_sectors();
-}
-
-/****************************************************************************
- *  SIGNALS :: Help interface
- ****************************************************************************/
-
-/**
- * @brief show about menu
- */
-void MainWindow::show_about() {
-    QMessageBox message_box;
-    //message_box.setStyleSheet("QLabel{min-width: 250px; font-weight: normal;}");
-    message_box.setText(PROGRAM_NAME
-                        " version "
-                        PROGRAM_VERSION
-                        ".\nCompile time: " + QString(__DATE__) + " " + QString(__TIME__) +
-                        ".\n\nAuthor: Ivo Filot <ivo@ivofilot.nl>\n\n"
-                        "GBCR is licensed under the GPLv3 license.\n"
-                        "GBCR is dynamically linked to Qt, which is licensed under LGPLv3.\n");
-    message_box.setIcon(QMessageBox::Information);
-    message_box.setWindowTitle("About " + tr(PROGRAM_NAME));
-    message_box.setWindowIcon(QIcon(":/assets/img/logo.ico"));
-    //message_box.setIconPixmap(QPixmap(":/assets/img/logo.ico"));
-    message_box.exec();
-
-}
-
-/**
- * @brief show debug log
- */
-void MainWindow::show_debug_log() {
-    this->log_window->show();
-}
-
-/****************************************************************************
- *  SIGNALS :: COMMUNICATION INTERFACE ROUTINES
- ****************************************************************************/
-
-/**
- * @brief Scan all communication ports to populate drop-down box
- */
-void MainWindow::scan_com_devices() {
-    // clear all previous data
-    this->combobox_serial_ports->clear();
-    this->port_identifiers.clear();
-
-    // pattern to recognise GBCR (same ids as Arduino Leonardo)
-    static const std::vector<std::pair<uint16_t, uint16_t> > patterns = {
-        std::make_pair<uint16_t, uint16_t>(0x2341, 0x36),   // Arduino Leonardo / 32u4
-        std::make_pair<uint16_t, uint16_t>(0x0403, 0x6001)  // FTDI FT232RL
-    };
-
-    // get communication devices
-    QSerialPortInfo serial_port_info;
-    QList<QSerialPortInfo> port_list = serial_port_info.availablePorts();
-    std::unordered_map<std::string, std::pair<uint16_t, uint16_t> > ports;
-    QStringList device_descriptors;
-    qInfo() << "Discovered COM ports.";
-    for(int i=0; i<port_list.size(); i++) {
-        auto ids = std::make_pair<uint16_t,uint16_t>(port_list[i].vendorIdentifier(), port_list[i].productIdentifier());
-        for(int j=0; j<patterns.size(); j++) {
-            if(ids == patterns[j]) {
-                ports.emplace(port_list[i].portName().toStdString(), ids);
-                device_descriptors.append(port_list[i].description());
-                qInfo() << port_list[i].portName().toStdString().c_str()
-                        << QString("pid=0x%1, vid=0x%2,").arg(port_list[i].vendorIdentifier(),2,16).arg(port_list[i].productIdentifier(),2,16).toStdString().c_str()
-                        << QString("descriptor=\"%1\",").arg(port_list[i].description()).toStdString().c_str()
-                        << QString("serial=\"%1\"").arg(port_list[i].serialNumber()).toStdString().c_str();
+        try {
+            progress_->setValue(100);
+            switch (task_) {
+            case Task::Connect:
+                connected_ = true;
+                set_connection(tr("Connected · %1").arg(port_), true);
+                reader_->setText(tr("%1 · firmware built %2").arg(identity, build));
+                instruction_->setText(tr("Insert a cartridge, then choose Read header."));
+                phase_->setText(tr("Reader ready"));
+                qInfo().noquote() << "Connected to" << port_ << identity << "Firmware build:" << build;
+                break;
+            case Task::Header:
+                header_ = bytes;
+                display_header();
+                phase_->setText(tr("Cartridge information read in %1 s").arg(elapsed_.elapsed() / 1000.0, 0, 'f', 2));
+                break;
+            case Task::BackupRom: {
+                if (bytes.size() != cartridge_.get_nr_banks(uint8_t(header_[0x148])) * 16384)
+                    throw std::runtime_error("The ROM backup length does not match the cartridge header.");
+                save_file(target_path_, bytes);
+                uint16_t checksum = 0;
+                for (qsizetype i = 0; i < bytes.size(); ++i)
+                    if (i != 0x14e && i != 0x14f) checksum += uint8_t(bytes[i]);
+                const auto expected = (uint16_t(uint8_t(header_[0x14e])) << 8) | uint8_t(header_[0x14f]);
+                set_field(8, checksum == expected ? tr("Valid · 0x%1").arg(checksum, 4, 16, QLatin1Char('0')) : tr("Mismatch · calculated 0x%1").arg(checksum, 4, 16, QLatin1Char('0')),
+                    checksum == expected ? Mark::Good : Mark::Bad);
+                phase_->setText(checksum == expected ? tr("ROM backup saved · checksum valid") : tr("ROM backup saved · checksum mismatch; inspect or repeat the dump"));
+                if (checksum != expected) qWarning() << "ROM backup checksum mismatch";
+                statusBar()->showMessage(tr("Saved %1").arg(target_path_));
+                break;
             }
+            case Task::BackupSave:
+                save_file(target_path_, bytes);
+                phase_->setText(tr("Save backup written · %1 bytes").arg(bytes.size()));
+                statusBar()->showMessage(tr("Saved %1").arg(target_path_));
+                break;
+            case Task::RestoreSave: phase_->setText(tr("Save restored and read-back verified")); break;
+            case Task::FlashRom: phase_->setText(tr("ROM written and verified · all 32,768 bytes match")); break;
+            }
+            qInfo().noquote() << phase_->text();
+        } catch (const std::exception& exception) {
+            if (task_ == Task::Header) clear_header();
+            phase_->setText(tr("Operation could not be completed"));
+            show_error(tr("Could not complete operation"), QString::fromUtf8(exception.what()));
         }
     }
-
-    // populate drop-down menu with valid ports
-    for(const auto& item : ports) {
-        this->combobox_serial_ports->addItem(item.first.c_str());
-        this->port_identifiers.push_back(item.second);
-    }
-
-    // if more than one option is available, enable the button
-    if(this->combobox_serial_ports->count() > 0) {
-        this->button_select_serial->setEnabled(true);
-    }
-
-
-    if(port_identifiers.size() == 1) {
-        statusBar()->showMessage(tr("Auto-selecting ") + this->combobox_serial_ports->itemText(0) + tr(" (vid and pid match board)."));
-        this->combobox_serial_ports->setCurrentIndex(0);
-        this->select_com_port();
-    } else if(port_identifiers.size() > 1) {
-        QMessageBox msg_box;
-        msg_box.setIcon(QMessageBox::Warning);
-        msg_box.setText(tr(
-              "There are at least %1 devices that share the same id. Please ensure that only a single GBCR device is plugged in."
-              " If multiple devices are plugged in, ensure you select the correct port. Please also note that the device id overlaps"
-              " with the one from the Arduino Leonardo bootloader. If you have an Arduino Leonardo or compatible device plugged in,"
-              " take care to unplug it or carefully select the correct port."
-        ).arg(port_identifiers.size()));
-        msg_box.setWindowIcon(QIcon(":/assets/img/logo.ico"));
-        msg_box.exec();
-    } else {
-        QMessageBox msg_box;
-        msg_box.setIcon(QMessageBox::Warning);
-        msg_box.setText("Could not find a communication port with a matching id. Please make sure the GBCR device is plugged in.");
-        msg_box.setWindowIcon(QIcon(":/assets/img/logo.ico"));
-        msg_box.exec();
-    }
+    update_actions();
 }
 
-/**
- * @brief Select communication port for serial to 32u4
- */
-void MainWindow::select_com_port() {
-    auto port_id = this->port_identifiers[this->combobox_serial_ports->currentIndex()];
-    QString vendor_id;
-
-    if(port_id == std::make_pair<uint16_t, uint16_t>(0x2341, 0x36)) {          // Arduino Leonardo / 32u4
-        qDebug() << "Connecting to 32u4; setting baud rate to 115200.";
-        this->serial_interface = std::make_shared<SerialInterface>(this->combobox_serial_ports->currentText().toStdString(), 115200);
-        vendor_id = tr("0x%1 0x%2").arg(port_id.first, 0, 16).arg(port_id.second, 0, 16);
-    } else if(port_id == std::make_pair<uint16_t, uint16_t>(0x0403, 0x6001)) {  // FTDI FT232RL
-        qDebug() << "Connecting to 8515L; setting baud rate to 512000.";
-        this->serial_interface = std::make_shared<SerialInterface>(this->combobox_serial_ports->currentText().toStdString(), 512000);
-        vendor_id = tr("0x%1 0x%2").arg(port_id.first, 0, 16).arg(port_id.second, 0, 16);
-    } else {
-        throw std::runtime_error("Invalid port id.");
-    }
-
-    this->serial_interface->open_port();
-    std::string board_info = this->serial_interface->get_board_info();
-    std::string compile_time = this->serial_interface->get_compile_time();
-    this->serial_interface->close_port();
-    this->label_serial->setText(tr("<b>Port:</b> %1<br><b>ID:</b> %2").arg(this->combobox_serial_ports->currentText()).arg(vendor_id));
-    this->label_board_id->setText(tr("<b>Board id:</b> %1<br><b>Compile time:</b> %2").arg(board_info.c_str()).arg(compile_time.c_str()));
-    if(board_info.substr(0,4) == "GBCR") {
-        this->button_read_header->setEnabled(true);
-        for (QAction *action : this->menu_flash_rom->actions()) {
-            action->setEnabled(true);
-        }
-    }
+void MainWindow::clear_header()
+{
+    header_.clear();
+    for (size_t i = 0; i < fields_.size(); ++i) set_field(i, QString::fromUtf8("—"));
+    instruction_->setText(connected_ ? tr("Insert a cartridge, then choose Read header.") : QString());
 }
 
-/****************************************************************************
- *  SIGNALS :: READ ROM ROUTINES
- ****************************************************************************/
+void MainWindow::display_header()
+{
+    if (header_.size() != 0x150) throw std::runtime_error("Incomplete cartridge header.");
+    const auto type = uint8_t(header_[0x147]);
+    const auto rom = uint8_t(header_[0x148]);
+    const auto ram = uint8_t(header_[0x149]);
+    set_field(1, QString::fromStdString(cartridge_.get_type(type)));
+    set_field(2, QString::fromStdString(cartridge_.get_rom_size(rom)));
+    set_field(3, QString::fromStdString(cartridge_.get_ram_size(ram)));
+    const bool color = uint8_t(header_[0x143]) == 0x80 || uint8_t(header_[0x143]) == 0xc0;
+    set_field(0, QString::fromLatin1(header_.mid(0x134, color ? 15 : 16)).section(QChar('\0'), 0, 0).trimmed());
+    const bool super = uint8_t(header_[0x146]) == 3;
+    set_field(4, super ? tr("Supported") : tr("No"), super ? Mark::Good : Mark::Off);
+    set_field(5, color ? tr("Supported") : tr("No"), color ? Mark::Good : Mark::Off);
+    const auto logo = QByteArray::fromHex("CEED6666CC0D000B03730083000C000D0008111F8889000EDCCC6EE6DDDDD999BBBB67636E0EECCCDDDC999FBBB9333E");
+    const bool logo_ok = header_.mid(0x104, 48) == logo;
+    set_field(6, logo_ok ? tr("Valid") : tr("Invalid"), logo_ok ? Mark::Good : Mark::Bad);
+    uint8_t checksum = 0;
+    for (int i = 0x134; i <= 0x14c; ++i) checksum -= uint8_t(header_[i]) + 1;
+    const bool header_ok = checksum == uint8_t(header_[0x14d]);
+    set_field(7, header_ok ? tr("Valid") : tr("Invalid"), header_ok ? Mark::Good : Mark::Bad);
+    set_field(8, tr("Pending full ROM read"), Mark::Pending);
+    instruction_->setText(supported_mapper(cartridge_.get_mapper_id()) ? QString() : tr("This mapper is not supported for backup or restore."));
+}
 
-/*
- * @brief Read cartridge header
- */
-void MainWindow::read_header() {
+void MainWindow::backup(bool save)
+{
+    const bool color = header_.size() > 0x143 && (uint8_t(header_[0x143]) == 0x80 || uint8_t(header_[0x143]) == 0xc0);
+    const auto extension = save ? ".sav" : color ? ".gbc" : ".gb";
+    target_path_ = QFileDialog::getSaveFileName(this, save ? tr("Save cartridge backup") : tr("Save ROM backup"),
+        safe_title(fields_[0]->text()) + extension, save ? tr("Save files (*.sav)") : tr("ROM files (*.gb *.gbc *.bin)"));
+    if (!target_path_.isEmpty()) start_job(save ? Task::BackupSave : Task::BackupRom);
+}
+
+void MainWindow::restore_save()
+{
+    const auto path = QFileDialog::getOpenFileName(this, tr("Choose save to restore"), {}, tr("Save files (*.sav)"));
+    if (path.isEmpty()) return;
+    const auto expected = cartridge_.get_ram_size_kb(uint8_t(header_[0x149])) * 1024;
+    if (QFileInfo(path).size() != expected) { show_error(tr("Incompatible save"), tr("This cartridge needs exactly %1 bytes.").arg(expected)); return; }
+    if (QMessageBox::warning(this, tr("Replace cartridge save?"), tr("Restore %1 to %2?\n\nThis overwrites the cartridge's current save.")
+        .arg(QFileInfo(path).fileName(), fields_[0]->text()), QMessageBox::Cancel | QMessageBox::Yes, QMessageBox::Cancel) != QMessageBox::Yes) return;
+    target_path_ = path;
+    try { start_job(Task::RestoreSave); }
+    catch (const std::exception& error) { show_error(tr("Could not open save"), QString::fromUtf8(error.what())); }
+}
+
+void MainWindow::choose_flash_file()
+{
+    const auto path = QFileDialog::getOpenFileName(this, tr("Choose 32 KiB ROM"), {}, tr("ROM files (*.gb *.gbc *.bin)"));
+    if (path.isEmpty()) return;
     try {
-        // read header data
-        this->timer1.start();
-        this->serial_interface->open_port();
-        this->header = this->serial_interface->read_header();
-        this->serial_interface->close_port();
-        this->button_read_cartridge->setEnabled(true);
-
-        this->parse_header_data();
-
-        // enable read ram button if ram size is larger than 0kb
-        if(this->gameboydata.get_ram_size_kb(this->header[0x149]) > 0) {
-            this->button_read_ram->setEnabled(true);
-            this->button_restore_ram->setEnabled(true);
-        }
-
-        this->progress_bar_load->reset();
-        this->progress_bar_load->setMaximum(this->num_sectors);
-        this->progress_bar_load->setMinimum(0);
-
-        double seconds_passed = (double)this->timer1.elapsed() / 1000.0;
-        statusBar()->showMessage(tr("Header read in %1 seconds.").arg(seconds_passed));
-    } catch(const std::exception& e) {
-        QMessageBox msg_box;
-        msg_box.setIcon(QMessageBox::Critical);
-        msg_box.setText(e.what());
-        msg_box.exec();
-        this->progress_bar_load->reset();
-        this->button_read_cartridge->setEnabled(false);
-    }
+        const auto bytes = read_file(path, 32768);
+        if (bytes.size() != 32768) throw std::runtime_error("The writable cartridge requires exactly 32768 bytes.");
+        bundled_->setCurrentIndex(0);
+        flash_data_ = bytes;
+        flash_file_->setText(tr("%1 · 32 KiB").arg(QFileInfo(path).fileName()));
+    } catch (const std::exception& error) { show_error(tr("Could not load ROM"), QString::fromUtf8(error.what())); }
+    update_actions();
 }
 
-/**
- * @brief Read data from chip
- */
-void MainWindow::read_cartridge() {
-    // get number of sectors depending on chip
-    if(this->num_sectors == 0) {
-            QMessageBox messageBox;
-            messageBox.critical(0, "Error", "Unknown chip, please first identify the chip");
-            messageBox.setFixedSize(320,240);
-    }
+void MainWindow::flash_rom()
+{
+    if (QMessageBox::warning(this, tr("Erase and write cartridge?"),
+        tr("Write %1 to the writable cartridge on %2?\n\nThe existing ROM will be erased. Insert an SST39SF0x0 cartridge before continuing.")
+        .arg(flash_file_->text(), port_), QMessageBox::Cancel | QMessageBox::Yes, QMessageBox::Cancel) != QMessageBox::Yes) return;
+    start_job(Task::FlashRom);
+}
 
-    // ask where to store file
-    QString target = this->label_cartridge_title->text();
-    if(this->label_gameboy_color->text() == "YES") {
-        target += ".gbc";
+void MainWindow::show_error(const QString& title, const QString& message)
+{
+    qWarning().noquote() << title << message;
+    QMessageBox box(QMessageBox::Critical, title, message, QMessageBox::Ok, this);
+    box.setTextFormat(Qt::PlainText);
+    box.exec();
+}
+
+QString MainWindow::diagnostics() const
+{
+    return tr("GBCR %1\nQt %2 (built with %3)\nBuild %4 · %5 %6\n%7 · %8\nReader: %9")
+        .arg(PROGRAM_VERSION, QString::fromLatin1(qVersion()), QString::fromLatin1(QT_VERSION_STR),
+             QString::fromLatin1(GIT_HASH), QString::fromLatin1(__DATE__), QString::fromLatin1(__TIME__),
+             QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture(), connected_ ? reader_->text() : tr("not connected"));
+}
+
+void MainWindow::show_about()
+{
+    QDialog dialog(this);
+    dialog.setObjectName("aboutDialog");
+    dialog.setWindowTitle(tr("About GBCR"));
+    dialog.resize(540, 420);
+    auto* layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(28, 24, 28, 20); layout->setSpacing(16);
+    auto* top = new QHBoxLayout;
+    auto* logo = new QLabel;
+    logo->setPixmap(QPixmap(":/assets/img/logo.png").scaled(72, 72, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    top->addWidget(logo);
+    auto* text = new QVBoxLayout;
+    auto* title = new QLabel(tr("Game Boy Cartridge Reader"));
+    auto font = title->font(); font.setBold(true); font.setPointSize(font.pointSize() + 5); title->setFont(font);
+    text->addWidget(title); text->addWidget(new QLabel(tr("Version %1 · Qt 6 desktop application").arg(PROGRAM_VERSION)));
+    top->addLayout(text, 1); layout->addLayout(top);
+    layout->addWidget(plain_label(tr("Read and back up Game Boy and Game Boy Color cartridges, manage save files, and program writable homebrew cartridges.")));
+    auto* links = new QLabel(tr("Created by Ivo Filot · <a href=\"https://github.com/ifilot/gameboy-cartridge-reader\">Project and source code</a><br>"
+        "Open source under <a href=\"https://www.gnu.org/licenses/gpl-3.0.html\">GPLv3</a>. Built with Qt, available under "
+        "<a href=\"https://www.gnu.org/licenses/lgpl-3.0.html\">LGPLv3</a>. "
+        "Icons from <a href=\"https://lucide.dev\">Lucide</a> (ISC license)."));
+    links->setWordWrap(true); links->setOpenExternalLinks(true); layout->addWidget(links);
+    auto* details = plain_label(diagnostics()); details->setObjectName("aboutDiagnostics"); layout->addWidget(details);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    auto* copy = buttons->addButton(tr("Copy diagnostics"), QDialogButtonBox::ActionRole);
+    connect(copy, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(diagnostics()); });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons); dialog.exec();
+}
+
+void MainWindow::closeEvent(QCloseEvent* event)
+{
+    if (job_) {
+        event->ignore();
+        statusBar()->showMessage(tr("An operation is running. Use Cancel or wait for it to finish before closing."), 6000);
     } else {
-        target += ".gb";
+        log_window_->close();
+        event->accept();
     }
-    this->current_filename = QFileDialog::getSaveFileName(this, tr("Select save location"), target, tr("Images (*.gb *.gbc *.bin *.dat)"));
-    if(this->current_filename.length() == 0) {
-        return;
-    }
-
-    // start reading chip
-    statusBar()->showMessage("Reading from chip, please wait...");
-    this->timer1.start();
-
-    // disable all buttons so that the user cannot interrupt this task
-    this->disable_all_buttons();
-
-    // dispatch thread
-    this->operation = "Reading"; // message for statusbar
-    this->readerthread = std::make_unique<ReadThread>(this->serial_interface);
-    this->readerthread->set_serial_port(this->combobox_serial_ports->currentText().toStdString());
-    this->readerthread->set_data_package(this->num_sectors, this->gameboydata.get_mapper_id());
-    this->readerthread->set_number_rom_banks(this->gameboydata.get_nr_banks(this->header[0x148]));
-    connect(this->readerthread.get(), SIGNAL(read_result_ready()), this, SLOT(read_result_ready()));
-    connect(this->readerthread.get(), SIGNAL(read_sector_start(uint)), this, SLOT(read_sector_start(uint)));
-    connect(this->readerthread.get(), SIGNAL(read_sector_done(uint)), this, SLOT(read_sector_done(uint)));
-    this->readerthread->start();
-}
-
-
-
-/**
- * @brief Slot to accept when a sector is ready
- */
-void MainWindow::read_sector_start(unsigned int sector_id) {
-    this->progress_bar_load->setValue(sector_id);
-}
-
-/**
- * @brief Slot to accept when a sector is ready
- */
-void MainWindow::read_sector_done(unsigned int sector_id) {
-    double seconds_passed = (double)this->timer1.elapsed() / 1000.0;
-    double seconds_per_sector = seconds_passed / (double)(sector_id+1);
-    double seconds_remaining = seconds_per_sector * (this->num_sectors - sector_id - 1);
-    if(sector_id < (this->num_sectors - 1)) {
-        statusBar()->showMessage(QString("%1 sector %2 / %3 : %4 seconds remaining.").arg(this->operation).arg(sector_id+1).arg(this->num_sectors).arg(seconds_remaining));
-    }
-    this->progress_bar_load->setValue(sector_id+1);
-}
-
-/*
- * @brief Signal that a read operation is finished
- */
-void MainWindow::read_result_ready() {
-    this->progress_bar_load->setValue(this->progress_bar_load->maximum());
-    this->data = this->readerthread->get_data();
-    this->readerthread.reset(); // delete object
-    QFile file(this->current_filename);
-    file.open(QIODevice::WriteOnly);
-    file.write(data);
-    file.close();
-
-    // verify global checksum
-    uint16_t global_checksum = 0;
-    uint16_t global_checksum_cartridge = (uint8_t)this->header[0x14E] << 8 | (uint8_t)this->header[0x14F];
-    for(unsigned int i=0; i<0x14E; i++) {
-        global_checksum += (uint8_t)this->data[i];
-    }
-    for(int i=0x150; i<this->data.size(); i++) {
-        global_checksum += (uint8_t)this->data[i];
-    }
-    if(global_checksum == global_checksum_cartridge) {
-        statusBar()->showMessage("Ready - Done reading in " + QString::number((double)this->timer1.elapsed() / 1000) + " seconds. Global checksum valid.");
-        this->label_rom_checksum->setText(tr("<font color=\"green\">0x") + tr("%1%2</font>")
-                .arg((uint8_t)this->header[0x014E], 2, 16, QLatin1Char('0'))
-                .arg((uint8_t)this->header[0x014F], 2, 16, QLatin1Char('0')).toUpper());
-    } else {
-        statusBar()->showMessage("Ready - Done reading in " + QString::number((double)this->timer1.elapsed() / 1000) + " seconds. Global checksum invalid.");
-        this->label_rom_checksum->setText(tr("<font color=\"red\">0x") + tr("%1%2</font>")
-                .arg((uint8_t)this->header[0x014E], 2, 16, QLatin1Char('0'))
-                .arg((uint8_t)this->header[0x014F], 2, 16, QLatin1Char('0')).toUpper());
-    }
-
-    // re-enable all buttons when data is read
-    this->enable_all_buttons();
-}
-
-/****************************************************************************
- *  SIGNALS :: READ RAM ROUTINES
- ****************************************************************************/
-
-/*
- * @brief Read cartridge header
- */
-void MainWindow::read_ram() {
-    // ask where to store file
-    this->current_filename = QFileDialog::getSaveFileName(this, tr("Select save location"), this->label_cartridge_title->text() + ".sav", tr("Images (*.sav)"));
-    if(this->current_filename.length() == 0) {
-        return;
-    }
-
-    // start reading chip
-    statusBar()->showMessage("Reading from chip, please wait...");
-    this->timer1.start();
-
-    // disable all buttons so that the user cannot interrupt this task
-    this->disable_all_buttons();
-
-    // dispatch thread
-    this->operation = "Reading"; // message for statusbar
-    this->readramthread = std::make_unique<ReadRAMThread>(this->serial_interface);
-    this->readramthread->set_serial_port(this->combobox_serial_ports->currentText().toStdString());
-    this->readramthread->set_data_package(this->num_sectors, this->gameboydata.get_mapper_id());
-    this->readramthread->set_number_ram_banks(this->gameboydata.get_nr_ram_banks(this->header[0x149]));
-    this->readramthread->set_ram_size_kb(this->gameboydata.get_ram_size_kb(this->header[0x149]));
-
-    // connect signals
-    connect(this->readramthread.get(), SIGNAL(read_ram_result_ready()), this, SLOT(read_ram_result_ready()));
-
-    // start reading RAM
-    this->readramthread->start();
-}
-
-/*
- * @brief Signal that a RAM read operation is finished
- */
-void MainWindow::read_ram_result_ready() {
-    // store data
-    this->save_data = this->readramthread->get_data();
-    this->readramthread.reset(); // delete object
-    QFile file(this->current_filename);
-    file.open(QIODevice::WriteOnly);
-    file.write(this->save_data);
-    file.close();
-
-    statusBar()->showMessage("Ready - Done reading RAM");
-
-    // check if RAM image corresponds to gameboy camera
-    if(this->label_cartridge_title->text().startsWith("GAMEBOYCAMERA")) {
-        QMessageBox msg_box;
-        msg_box.setIcon(QMessageBox::Question);
-        msg_box.setWindowTitle("Gameboy Camera savefile detected");
-        msg_box.setText("Would you like to extract the pictures from this savefile?");
-        msg_box.setWindowIcon(QIcon(":/assets/img/logo.ico"));
-        msg_box.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-        msg_box.setDefaultButton(QMessageBox::Yes);
-        int ret = msg_box.exec();
-
-        if(ret == QMessageBox::Yes) {
-            GameboyCamera *gbcam_window = new GameboyCamera(this->save_data);
-            gbcam_window->show();
-        }
-    }
-
-    // re-enable all buttons when data is read
-    this->enable_all_buttons();
-
-    // complete progress bar
-    this->progress_bar_load->reset();
-}
-
-/****************************************************************************
- *  SIGNALS :: WRITE RAM ROUTINES
- ****************************************************************************/
-
-    /*
-     * @brief Read cartridge header
-     */
-    void MainWindow::write_ram() {
-        // select file
-        QString filename = QFileDialog::getOpenFileName(this, tr("Select savefile"), "", tr("Images (*.sav)"));
-        QFile file(filename);
-        if (!file.open(QIODevice::ReadOnly)) {
-            QMessageBox msg_box;
-            msg_box.setIcon(QMessageBox::Critical);
-            msg_box.setText("Could not open file. Please try again.");
-            msg_box.exec();
-            return;
-        } else {
-            this->save_data = file.readAll();
-            file.close();
-        }
-
-        // check that the savefile has the correct size for this rom
-        if(this->save_data.size()/1024 != this->gameboydata.get_ram_size_kb(this->header[0x149])) {
-            QMessageBox msg_box;
-            msg_box.setIcon(QMessageBox::Critical);
-            msg_box.setText(tr("This cartridge has %1 kb of memory whereas the savefile selected has %2 kb of data. "
-                               " This savefile is not compatible with this cartridge. Please select a new file and try again.")
-                            .arg(this->gameboydata.get_ram_size_kb(this->header[0x149])).arg(this->save_data.size()/1024));
-            msg_box.exec();
-            this->save_data.clear();
-            return;
-        }
-
-        // disable all buttons so that the user cannot interrupt this task
-        this->disable_all_buttons();
-
-        // dispatch thread
-        this->operation = "Writing RAM"; // message for statusbar
-        this->timer1.start();
-        this->writeramthread = std::make_unique<WriteRAMThread>(this->serial_interface);
-        this->writeramthread->set_serial_port(this->combobox_serial_ports->currentText().toStdString());
-        this->writeramthread->set_data(this->save_data);
-        this->writeramthread->set_number_ram_banks(this->gameboydata.get_nr_ram_banks(this->header[0x149]));
-        this->writeramthread->set_ram_size_kb(this->gameboydata.get_ram_size_kb(this->header[0x149]));
-        connect(this->writeramthread.get(), SIGNAL(write_ram_result_ready()), this, SLOT(write_ram_result_ready()));
-        writeramthread->start();
-    }
-
-    /*
-     * @brief Signal that a RAM read operation is finished
-     */
-    void MainWindow::write_ram_result_ready() {
-        // store data
-        this->writeramthread.reset(); // delete object
-
-        statusBar()->showMessage("Ready - Done writing to RAM");
-
-        // re-enable all buttons when data is read
-        this->enable_all_buttons();
-    }
-
-/****************************************************************************
- *  SIGNALS :: FLASH ROM
- ****************************************************************************/
-
-/**
- * @brief Put rom on flash cartridge
- */
-void MainWindow::flash_rom() {
-    QString url = qobject_cast<QAction*>(sender())->data().toString();
-    QFile file;
-    if(url.isEmpty()) {
-        // select file
-        QString filename = QFileDialog::getOpenFileName(this, tr("Select ROM"), "", tr("Images (*.bin *.dat *.gb *.gbc)"));
-        if(filename.length() == 0) {
-            return;
-        }
-        QFile file(filename);
-        if (!file.open(QIODevice::ReadOnly)) {
-            QMessageBox msg_box;
-            msg_box.setIcon(QMessageBox::Critical);
-            msg_box.setText("Could not open file. Please try again.");
-            msg_box.exec();
-            return;
-        } else {
-            this->flash_data = file.readAll();
-            file.close();
-        }
-    } else {
-        QFile file(url);
-        if (file.open(QIODevice::ReadOnly)) {
-            this->flash_data = file.readAll();
-        }
-    }
-
-    // check that the savefile has the correct size for this rom
-    if(this->flash_data.size()/1024 != 32) {
-        QMessageBox msg_box;
-        msg_box.setIcon(QMessageBox::Critical);
-        msg_box.setText(tr("This flash cartrdige has %1 kb of memory whereas the ROM file selected has %2 kb of data. "
-                           " This ROM file is not compatible with this cartridge. Please select a new file and try again.")
-                        .arg(32).arg(this->flash_data.size()/1024));
-        msg_box.exec();
-        this->save_data.clear();
-        return;
-    }
-
-    // dispatch thread
-    this->operation = "Flashing"; // message for statusbar
-    this->timer1.start();
-
-    static const int flash_id = 2; // SST39SF0x0-based cartridge
-    unsigned int num_pages = 0;
-    switch(flash_id) {
-    case 1:
-        num_pages = 32 * 1024 / 64;
-    break;
-    case 2:
-        num_pages = 32 * 1024 / 256;
-    break;
-    default:
-        num_pages = 0;
-    break;
-    }
-
-    this->progress_bar_flash->setMaximum(num_pages);
-    this->flashthread = std::make_unique<FlashThread>(this->serial_interface);
-    this->flashthread->set_serial_port(this->combobox_serial_ports->currentText().toStdString());
-    this->flashthread->set_data(this->flash_data);
-    this->flashthread->set_flash_card_id(flash_id);
-
-    connect(this->flashthread.get(), SIGNAL(flash_result_ready()), this, SLOT(flash_result_ready()));
-    connect(this->flashthread.get(), SIGNAL(flash_page_start(uint)), this, SLOT(flash_page_start(uint)));
-    connect(this->flashthread.get(), SIGNAL(flash_page_done(uint)), this, SLOT(flash_page_done(uint)));
-    connect(this->flashthread.get(), SIGNAL(flash_chip_id_error(uint)), this, SLOT(flash_chip_id_error(uint)));
-    flashthread->start();
-
-    // disable all buttons
-    this->disable_all_buttons();
-}
-
-/**
- * @brief Slot to indicate that a page is about to be written
- */
-void MainWindow::flash_page_start(unsigned int page_id) {
-    this->progress_bar_flash->setValue(page_id);
-}
-
-/**
- * @brief Slot to accept that a page is written
- */
-void MainWindow::flash_page_done(unsigned int page_id) {
-    unsigned int num_pages = this->flashthread->get_num_pages();
-    double seconds_passed = (double)this->timer1.elapsed() / 1000.0;
-    double seconds_per_page = seconds_passed / (double)(page_id+1);
-    double seconds_remaining = seconds_per_page * (num_pages - page_id - 1);
-    if(page_id < (num_pages - 1)) {
-        statusBar()->showMessage(QString("%1 page %2 / %3 : %4 seconds remaining.").arg(this->operation).arg(page_id+1).arg(num_pages).arg(seconds_remaining));
-    }
-    this->progress_bar_flash->setValue(page_id+1);
-}
-
-/*
- * @brief Signal that a flash operation is finished
- */
-void MainWindow::flash_result_ready() {
-    this->progress_bar_flash->setValue(this->progress_bar_flash->maximum());
-    statusBar()->showMessage("Ready - Done flashing in " + QString::number((double)this->timer1.elapsed() / 1000) + " seconds.");
-
-    // dispatch thread
-    this->operation = "Verifying"; // message for statusbar
-    this->timer1.start();
-    this->num_sectors = 8;
-    this->readerthread = std::make_unique<ReadThread>(this->serial_interface);
-    this->readerthread->set_serial_port(this->combobox_serial_ports->currentText().toStdString());
-    this->readerthread->set_data_package(8, 0x00); // 8 sectors, no rom banking
-    this->readerthread->set_number_rom_banks(2);   // 2 banks
-
-    // set progress bar
-    this->progress_bar_flash->reset();
-    this->progress_bar_flash->setMaximum(8);
-
-    connect(this->readerthread.get(), SIGNAL(read_result_ready()), this, SLOT(verify_result_ready()));
-    connect(this->readerthread.get(), SIGNAL(read_sector_start(uint)), this, SLOT(verify_sector_start(uint)));
-    connect(this->readerthread.get(), SIGNAL(read_sector_done(uint)), this, SLOT(verify_sector_done(uint)));
-    readerthread->start();
-}
-
-/*
- * @brief Response that the chip id could not be verified
- */
-void MainWindow::flash_chip_id_error(unsigned int chip_id) {
-    QMessageBox msg_box;
-    msg_box.setIcon(QMessageBox::Warning);
-    msg_box.setText(tr("The chip id (%1) does not match the proper value for a SST39SF0x0 chip. Please verify that you inserted"
-                       " and/or selected the right FLASH cartridge. If so, resocket the cartridge and try again.").arg(chip_id,0,16));
-    msg_box.setWindowIcon(QIcon(":/assets/img/logo.ico"));
-    msg_box.exec();
-
-    // reset flash button
-    this->button_flash_rom->setEnabled(true);
-}
-
-/**
- * @brief Slot to accept when a sector is about to be verified
- */
-void MainWindow::verify_sector_start(unsigned int sector_id) {
-    this->progress_bar_flash->setValue(sector_id);
-}
-
-/**
- * @brief Slot to accept when a sector is verified
- */
-void MainWindow::verify_sector_done(unsigned int sector_id) {
-    double seconds_passed = (double)this->timer1.elapsed() / 1000.0;
-    double seconds_per_sector = seconds_passed / (double)(sector_id+1);
-    double seconds_remaining = seconds_per_sector * (this->num_sectors - sector_id - 1);
-    if(sector_id < (this->num_sectors - 1)) {
-        statusBar()->showMessage(QString("%1 sector %2 / %3 : %4 seconds remaining.").arg(this->operation).arg(sector_id+1).arg(this->num_sectors).arg(seconds_remaining));
-    }
-    this->progress_bar_flash->setValue(sector_id+1);
-}
-
-/*
- * @brief Signal that a verified operation is finished
- */
-void MainWindow::verify_result_ready() {
-    this->progress_bar_flash->setValue(this->num_sectors);
-    QByteArray verify_data = this->readerthread->get_data();
-    this->readerthread.reset(); // delete object
-
-    if(verify_data == this->flash_data) {
-        statusBar()->showMessage("Ready - Done verification in " + QString::number((double)this->timer1.elapsed() / 1000) + " seconds.");
-        QMessageBox msg_box(QMessageBox::Information,
-                "Flash complete",
-                "Cartridge was successfully flashed. Data integrity verified.",
-                QMessageBox::Ok, this);
-        msg_box.setWindowFlags(Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint | Qt::WindowCloseButtonHint);
-        msg_box.exec();
-
-        // read header
-        this->header = this->flash_data.mid(0, 0x150);
-        this->parse_header_data();
-    } else {
-        QMessageBox msg_box(QMessageBox::Critical,
-                "Error",
-                "Data integrity could not be verified. Please try to reflash the cartridge. It might help to resocket the flash cartridge.",
-                QMessageBox::Ok, this);
-        msg_box.setWindowFlags(Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint | Qt::WindowCloseButtonHint);
-        msg_box.exec();
-    }
-
-    // re-enable all buttons when data is read
-    this->enable_all_buttons();
-}
-
-/****************************************************************************
- *  SIGNALS :: OTHER
- ****************************************************************************/
-
-/**
- * @brief      Test the Gameboy Camera Interface
- */
-void MainWindow::gameboy_camera_test() {
-    QFile file("GAMEBOYCAMERA.sav");
-    if (!file.open(QIODevice::ReadOnly)) {
-        QMessageBox msg_box;
-        msg_box.setIcon(QMessageBox::Critical);
-        msg_box.setText("Could not open file. Please try again.");
-        msg_box.exec();
-        return;
-    } else {
-        QByteArray example_data = file.readAll();
-        file.close();
-        GameboyCamera *gbcam_window = new GameboyCamera(example_data);
-        gbcam_window->show();
-    }
-}
-
-/**
- * @brief      Close the application
- */
-void MainWindow::exit() {
-    QApplication::quit();
 }

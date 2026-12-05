@@ -1,0 +1,28 @@
+# Generated builds and distributions
+/build/
+/out/
+/dist/
+/cmake-build-*/
+/CMakeUserPresets.json
+
+# Local IDE settings
+/.vscode/
+/.vs/
+/.idea/
+
+# Python tools and packaging caches
+__pycache__/
+*.py[cod]
+/.venv/
+/.pytest_cache/
+
+# Local AVRDUDE backups; keep firmware HEX files elsewhere eligible for Git
+/gbcr-backup*.hex
+/gbcr-backup*.eep
+
+# OS/editor leftovers and root-level diagnostic logs
+.DS_Store
+Thumbs.db
+Desktop.ini
+*~
+/*.log
