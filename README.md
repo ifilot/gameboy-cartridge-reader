@@ -18,7 +18,9 @@ firmware for the 32u4 and the case. Related repositories:
 > [!NOTE]
 > Download a Windows 64-bit installer for the GUI [via this link](https://github.com/ifilot/gameboy-cartridge-reader-gui/releases/latest/download/gbcr-installer-win64.exe)
 
-<img src="img/gameboy-cartridge-reader-with-cartridge-02.png" style="width: 50%;" alt="PCB with components">
+<p align="center">
+  <img src="img/render-hero.png" width="85%" alt="The assembled reader in its 3D-printed case, with the ON LED lit">
+</p>
 
 ## Features
 
@@ -33,10 +35,9 @@ firmware for the 32u4 and the case. Related repositories:
 * **Writable Cartridge Support**: Writes the flash cartridges in
   [gameboy-cartridges](https://github.com/ifilot/gameboy-cartridges), from 32 KiB
   without a mapper to 512 KiB with an ATF1502AS mapper.
-* **Gameboy Camera Support**: Easily extract photos taken with the 
-  [Gameboy Camera](https://en.wikipedia.org/wiki/Game_Boy_Camera)
-  and save them on your computer. The extracted images can be exported in a 
-  variety of color palettes for a personalized look.
+* **Gameboy Camera Support**: Extract the photos stored on a
+  [Gameboy Camera](https://en.wikipedia.org/wiki/Game_Boy_Camera) cartridge,
+  save them on your computer and export them in a variety of color palettes.
 
 > [!IMPORTANT] 
 > Please be aware of copyright laws regarding Gameboy and Gameboy
@@ -55,30 +56,41 @@ They talk to the reader over the USB serial protocol described in the
 
 ## PCB
 
-The PCB primarily utilizes SMD components, with the exception of the 16MHz
-crystal and the push button, which are through-hole components. To simplify the
-soldering process, it is recommended that users order a solder paste stencil and
-use a hot plate to solder the SMD components efficiently and accurately.
+The PCB primarily utilizes SMD components, with the exception of the 16 MHz
+crystal, the reset button and the ISP header J2 on the back, which are
+through-hole components. To simplify the soldering process, it is recommended
+that users order a solder paste stencil and use a hot plate to solder the SMD
+components efficiently and accurately.
 
-<img src="img/gameboy-cartridge-reader.png" style="width: 50%;" alt="PCB with components">
-
-<img src="img/pcb.png" style="width: 50%;" alt="PCB">
+<p align="center">
+  <img src="img/render-top.png" width="85%" alt="Top of the populated board">
+</p>
 
 The current board is **rev 2** (on the silkscreen and in the schematic's
 title block). The Gerbers in [pcb/32u4/GERBERS](pcb/32u4/GERBERS) are the ones
 it was made from.
 
+### Renders
+
+The images of the board are rendered from the KiCad design, so they can be
+regenerated after a change to the board:
+
+```sh
+python3 pcb/32u4/render/render.py
+```
+
+The script exports the board and its 3D models with `kicad-cli` (KiCad 10),
+turns the copper, mask and silkscreen layers into textures, and renders the
+scene in Blender 4.5 with Cycles on an NVIDIA GPU (OptiX or CUDA). It writes
+`img/render-*.png`; `--views`, `--samples` and `--width` give a quick preview.
+On WSL it uses the Windows installs of KiCad and Blender; elsewhere, set
+`KICAD_CLI` and `BLENDER` if they are not on the `PATH`. It also needs
+`rsvg-convert` (or Inkscape) and Pillow. The cartridge slot, which has no 3D
+model, is modelled in the script on the GBA SP slot the footprint is made for.
+
 ### Schematic
 
 ![PCB schematic](pcb/32u4/dmg-gbc-cartridge-reader.svg)
-
-## Gameboy Camera Features
-
-* Extract images directly from the Gameboy Camera cartridge.
-* Customize the color scheme of the extracted photos.
-* Preserve your Gameboy Camera creations in digital form.
-
-<img src="img/gameboy-camera.jpg" style="width: 50%;" alt="Gameboy Camera">
 
 ## Firmware
 
@@ -152,6 +164,7 @@ released.
 
 ## Case
 
-A 3D-printable case for the Gameboy cartridge reader is available in the
-[case](case) folder, providing a protective and aesthetically pleasing
-enclosure for the assembled PCB.
+A 3D-printable case for the assembled board is in
+[case/32u4](case/32u4/bottom_plate_32u4.stl), as shown at the top of this page.
+The board rests on its standoffs, flush with the rim, and is held by four M2
+screws; the rim has a notch for the USB plug.
