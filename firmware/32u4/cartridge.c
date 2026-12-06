@@ -12,6 +12,7 @@
 #define LATCH_HIGH _BV(PF1)
 #define FLASH_WE _BV(PF6)
 #define CART_RESET _BV(PF7)
+#define BANK_REGISTER 0x2000 /* MBC1/MBC5 ROM bank select */
 
 static void data_input(void)
 {
@@ -145,6 +146,16 @@ void cartridge_flash_program(uint16_t address, uint8_t value)
 {
     flash_unlock();
     flash_command(0x5555, 0xa0);
+    flash_command(address, value);
+}
+
+void cartridge_flash_program_banked(uint16_t address, uint8_t value, uint8_t bank)
+{
+    /* Writes to the bank register use /WR; the flash only sees AUDIO (/WE). */
+    cartridge_write(BANK_REGISTER, 1);
+    flash_unlock();
+    flash_command(0x5555, 0xa0);
+    cartridge_write(BANK_REGISTER, bank);
     flash_command(address, value);
 }
 

@@ -147,7 +147,7 @@ cases; the lowercase `k` in existing RAM-write commands is significant.
 
 | Command | After the eight-byte echo |
 | --- | --- |
-| `READINFO` | 16 bytes: `GBCR-AVR-V3.0.0` plus one NUL |
+| `READINFO` | 16 bytes: `GBCR-AVR-V3.1.0` plus one NUL |
 | `COMPTIME` | Build date and time, each in a zero-padded 16-byte field |
 | `READHDR0` | First `0x150` cartridge bytes |
 | `RDBKhhhh` | 4096 bytes at aligned 16-bit address `hhhh` |
@@ -158,6 +158,7 @@ cases; the lowercase `k` in existing RAM-write commands is significant.
 | `DEVIDSST` | Two raw SST manufacturer/device ID bytes |
 | `WRSThhhh` | Receive 256 bytes for an aligned flash address `0000..7F00` |
 | `ESSThhhh` | Erase aligned 4 KiB sector `0000..7000`; two-byte big-endian poll count, `FFFF` on failure |
+| `WBhhhhbb` (new in 3.1) | As `WRSThhhh`, for an MBC1-style flash cartridge: bank `01` is written to `2000` for the ID and unlock cycles, bank `bb` before each data cycle |
 | `STATUS00` (new) | Two bytes: last failure, USB-only flag (0 or 1); consumes the saved failure |
 | Unknown/invalid command | Echo only; save an error without performing the command |
 
@@ -178,6 +179,16 @@ adapter. Flash writes buffer all 256 bytes, preflight the entire block for
 zero-to-one transitions, poll DQ7, and verify each programmed byte. Erase polls
 DQ7 then blank-checks every byte in the sector. Byte programming has a 10 ms
 deadline and erase polling 100 ms, both above datasheet operation times.
+
+`WBhhhhbb` serves banked flash cartridges with an MBC1-style ROM bank
+register at `2000`, such as the ATF1502AS + SST39SF040 cartridge in
+[gameboy-cartridges](https://github.com/ifilot/gameboy-cartridges). There the flash's A14 follows bank bit 0 in `4000..7FFF`, so
+the command address `5555` only reaches the flash with an odd bank. The
+firmware therefore writes bank `01` (with /WR) before the ID and unlock
+cycles and bank `bb` before each data cycle (with AUDIO as /WE); the flash
+does not see the bank register writes. The block is preflighted and polled
+with bank `bb` selected, which stays selected afterwards. Addresses
+`0000..3FFF` program bank 0 whatever `bb` is.
 
 No transfer waits indefinitely on incoming/outgoing USB data. Two seconds
 without transfer progress aborts the operation and releases cartridge pins.

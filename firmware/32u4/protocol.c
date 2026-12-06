@@ -13,11 +13,12 @@
 #define TRANSFER_TIMEOUT_MS 2000u
 #define PROGRAM_TIMEOUT_MS 10u
 #define ERASE_TIMEOUT_MS 100u
+#define BANK_REGISTER 0x2000u
 
 enum phase { COMMAND, ECHO, REPLY, READ, READ_END, PAYLOAD, PROGRAM_START, PROGRAM_WAIT,
              ERASE_WAIT, ERASE_VERIFY, LOCKED };
 enum operation { NONE, INFO, TIME, STATUS, HEADER, BLOCK, WRITE, RAM_ON, RAM_OFF,
-                 RAM_WRITE, FLASH_ID, FLASH_WRITE, FLASH_ERASE, DISCARD };
+                 RAM_WRITE, FLASH_ID, FLASH_WRITE, FLASH_WRITE_BANKED, FLASH_ERASE, DISCARD };
 
 static enum phase phase;
 static enum operation operation;
@@ -25,10 +26,10 @@ static uint8_t command[8], command_used;
 static uint8_t packet[64], packet_length;
 static uint8_t payload[256];
 static uint16_t address, remaining, received, progress_ms, flash_started_ms, polls;
-static uint8_t value, last_error;
+static uint8_t value, bank, last_error;
 static bool flash_active;
 
-static const char board_info[16] = "GBCR-AVR-V3.0.0";
+static const char board_info[16] = "GBCR-AVR-V3.1.0";
 static const char build_date[16] = __DATE__;
 static const char build_time[16] = __TIME__;
 
@@ -99,6 +100,16 @@ static void decode(void)
         else if ((address & 0xff) || address > 0x7f00) last_error = PROTOCOL_BAD_ADDRESS;
         else operation = FLASH_WRITE;
         if (operation == NONE) operation = DISCARD;
+    } else if (!memcmp(command, "WB", 2)) {
+        remaining = 256;
+        if (!hex_number(2, 4, &address) || !hex_number(6, 2, &argument))
+            last_error = PROTOCOL_BAD_COMMAND;
+        else if ((address & 0xff) || address > 0x7f00) last_error = PROTOCOL_BAD_ADDRESS;
+        else {
+            operation = FLASH_WRITE_BANKED;
+            bank = (uint8_t)argument;
+        }
+        if (operation == NONE) operation = DISCARD;
     } else if (!memcmp(command, "RDBK", 4) || !memcmp(command, "ESST", 4)) {
         if (!hex_number(4, 4, &address)) last_error = PROTOCOL_BAD_COMMAND;
         else if ((address & 0xfff) || (command[0] == 'E' && address > 0x7000))
@@ -125,6 +136,17 @@ static bool supported_flash(void)
         return true;
     last_error = PROTOCOL_WRONG_CHIP;
     return false;
+}
+
+static bool flash_write(void)
+{
+    return operation == FLASH_WRITE || operation == FLASH_WRITE_BANKED;
+}
+
+static void program(uint16_t at, uint8_t data)
+{
+    if (operation == FLASH_WRITE_BANKED) cartridge_flash_program_banked(at, data, bank);
+    else cartridge_flash_program(at, data);
 }
 
 static void erase_reply(bool success)
@@ -179,6 +201,13 @@ static void start_operation(uint16_t now)
     case FLASH_WRITE:
     case DISCARD:
         if (operation == FLASH_WRITE && !supported_flash()) operation = DISCARD;
+        phase = PAYLOAD;
+        break;
+    case FLASH_WRITE_BANKED:
+        /* The ID command also needs an odd bank; the preflight reads the target. */
+        cartridge_write(BANK_REGISTER, 1);
+        if (supported_flash()) cartridge_write(BANK_REGISTER, bank);
+        else operation = DISCARD;
         phase = PAYLOAD;
         break;
     case FLASH_ID:
@@ -272,10 +301,10 @@ void protocol_task(uint16_t now)
             if (byte < 0) break;
             progress_ms = now;
             if (operation == RAM_WRITE) cartridge_write(address++, (uint8_t)byte);
-            else if (operation == FLASH_WRITE) payload[received++] = (uint8_t)byte;
+            else if (flash_write()) payload[received++] = (uint8_t)byte;
             if (!--remaining) {
                 received = 0;
-                phase = operation == FLASH_WRITE ? PROGRAM_START : COMMAND;
+                phase = flash_write() ? PROGRAM_START : COMMAND;
                 break;
             }
         }
@@ -289,7 +318,7 @@ void protocol_task(uint16_t now)
         }
         if (++received == sizeof(payload)) {
             received = 0;
-            cartridge_flash_program(address, payload[0]);
+            program(address, payload[0]);
             flash_active = true;
             flash_started_ms = now;
             phase = PROGRAM_WAIT;
@@ -306,7 +335,7 @@ void protocol_task(uint16_t now)
                 cartridge_idle();
                 phase = COMMAND;
             } else {
-                cartridge_flash_program((uint16_t)(address + received), payload[received]);
+                program((uint16_t)(address + received), payload[received]);
                 flash_started_ms = now;
             }
         } else if ((uint16_t)(now - flash_started_ms) >= PROGRAM_TIMEOUT_MS) {

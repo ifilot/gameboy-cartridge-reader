@@ -42,7 +42,7 @@ def main():
         port_name = ports[0]
     with serial.Serial(port_name, 115200, timeout=2, write_timeout=2) as port:
         identity = request(port, b"READINFO", 16)
-        if identity != b"GBCR-AVR-V3.0.0\0":
+        if not identity.startswith(b"GBCR-AVR-V3.") or not identity.endswith(b"\0"):
             raise RuntimeError(f"Unexpected firmware identity: {identity!r}")
         stamp = request(port, b"COMPTIME", 32)
         error, diagnostic = request(port, b"STATUS00", 2)

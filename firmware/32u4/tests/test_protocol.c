@@ -12,7 +12,8 @@
 
 static uint8_t input[20000], output[20000], memory[65536];
 static size_t input_used, input_read, output_used;
-static unsigned writes, programs, erases, resets, reads;
+static unsigned writes, programs, erases, resets, reads, banked;
+static uint8_t banked_with, bank_at_id;
 static unsigned zero_packets;
 static bool wrong_chip, incomplete_erase;
 static bool send_ready, stuck_program, stuck_erase;
@@ -41,10 +42,23 @@ void cartridge_idle(void) {}
 uint8_t cartridge_read(uint16_t address) { ++reads; return memory[address]; }
 void cartridge_write(uint16_t address, uint8_t value) { ++writes; memory[address] = value; }
 void cartridge_ram_enable(bool enabled) { cartridge_write(0, enabled ? 0x0a : 0); }
-void cartridge_flash_id(uint8_t id[2]) { id[0] = wrong_chip ? 0 : 0xbf; id[1] = 0xb5; }
+void cartridge_flash_id(uint8_t id[2])
+{
+    bank_at_id = memory[0x2000];
+    id[0] = wrong_chip ? 0 : 0xbf;
+    id[1] = 0xb5;
+}
 void cartridge_flash_program(uint16_t address, uint8_t value)
 {
     ++programs;
+    if (!stuck_program) memory[address] &= value;
+}
+void cartridge_flash_program_banked(uint16_t address, uint8_t value, uint8_t bank)
+{
+    ++programs;
+    ++banked;
+    banked_with = bank;
+    memory[0x2000] = bank; /* the bank register, as the real backend leaves it */
     if (!stuck_program) memory[address] &= value;
 }
 void cartridge_flash_erase(uint16_t address)
@@ -93,7 +107,8 @@ static void fixture(void)
     now = 0;
     (void)status();
     clear_io();
-    writes = programs = erases = resets = reads = 0;
+    writes = programs = erases = resets = reads = banked = 0;
+    banked_with = bank_at_id = 0;
     zero_packets = 0;
     memset(memory, 0xff, sizeof(memory));
 }
@@ -115,7 +130,7 @@ static void test_identity_and_framing(void)
     feed("DINFOCOMPTIME", 13);
     await_output(64);
     assert(!memcmp(output, "READINFO", 8));
-    assert(!memcmp(output + 8, "GBCR-AVR-V3.0.0", 16));
+    assert(!memcmp(output + 8, "GBCR-AVR-V3.1.0", 16));
     assert(!memcmp(output + 24, "COMPTIME", 8));
     assert(output[32 + 11] == 0);
     assert(output[48 + 8] == 0);
@@ -242,6 +257,59 @@ static void test_flash_buffering_and_programming(void)
     assert(!programs && !writes);
     assert(status() == PROTOCOL_BAD_COMMAND);
 }
+static void test_banked_flash_programming(void)
+{
+    uint8_t data[256];
+    for (unsigned i = 0; i < sizeof(data); ++i) data[i] = (uint8_t)(i ^ 0x5a);
+    fixture();
+    command("WB7f0012");
+    feed(data, 256);
+    steps(600);
+    assert(programs == 256 && banked == 256 && banked_with == 0x12);
+    assert(bank_at_id == 1);          /* the ID command ran with an odd bank */
+    assert(memory[0x2000] == 0x12);   /* preflight and polling see the target */
+    assert(!memcmp(memory + 0x7f00, data, 256));
+    assert(status() == PROTOCOL_OK);
+
+    fixture();
+    memory[0x4010] = 0;
+    memset(data, 0xff, sizeof(data));
+    command("WB400002");
+    feed(data, 256);
+    steps(600);
+    assert(!programs);                /* preflight still covers the block */
+    assert(status() == PROTOCOL_FLASH_VERIFY);
+
+    fixture();
+    memset(data, 0, sizeof(data));
+    memcpy(data, "WR000000", 8);
+    command("WB800002");
+    feed(data, 256);
+    steps(100);
+    assert(!programs && !writes);     /* the payload is discarded, not parsed */
+    assert(status() == PROTOCOL_BAD_ADDRESS);
+    command("WB4080zz");
+    feed(data, 256);
+    steps(100);
+    assert(!programs && !writes);
+    assert(status() == PROTOCOL_BAD_COMMAND);
+
+    fixture();
+    wrong_chip = true;
+    command("WB000004");
+    feed(data, 256);
+    steps(600);
+    assert(!programs);
+    assert(status() == PROTOCOL_WRONG_CHIP);
+
+    fixture();
+    stuck_program = true;
+    command("WB400002");
+    feed(data, 256);
+    steps(600);
+    assert(programs == 1 && resets == 1);
+    assert(status() == PROTOCOL_FLASH_TIMEOUT);
+}
 static void test_flash_completion_and_timeouts(void)
 {
     uint8_t data[256] = {0};
@@ -351,6 +419,10 @@ static void test_diagnostic_rejects_cartridge_operations(void)
     feed(data, sizeof(data));
     steps(50);
     assert(status() == PROTOCOL_UNAVAILABLE);
+    command("WB400002");
+    feed(data, sizeof(data));
+    steps(50);
+    assert(status() == PROTOCOL_UNAVAILABLE);
     assert(!writes && !reads && !programs && !erases);
 }
 #endif
@@ -364,6 +436,7 @@ int main(void)
     test_read_boundaries_and_binary_data();
     test_ram_payloads();
     test_flash_buffering_and_programming();
+    test_banked_flash_programming();
     test_flash_completion_and_timeouts();
     test_binary_timeout_and_session_reset();
 #else
