@@ -130,6 +130,22 @@ The firmware and the board have separate versions:
 The tag `v1.0.0` (January 2025) predates this scheme: it is a release of the
 whole project, with firmware 2.0.0 and board rev 2.
 
+### Releasing the firmware
+
+1. Set the version in `board_info` in
+   [firmware/32u4/protocol.c](firmware/32u4/protocol.c) (`GBCR-AVR-VX.Y.Z`).
+2. In [firmware/32u4/CHANGELOG.md](firmware/32u4/CHANGELOG.md), replace
+   `unreleased` in the entry's heading with the date, as
+   `## [X.Y.Z] - YYYY-MM-DD`, and drop `(unreleased)` from the table above.
+3. Commit, then tag that commit `vX.Y.Z` and push the tag.
+
+For a `v*` tag, the [firmware workflow](.github/workflows/build-firmware.yml)
+checks that the tag matches the version in `protocol.c` and that the changelog
+has a dated entry for it. It then builds both images and publishes a GitHub
+release with `gbcr-vX.Y.Z.hex` and `gbcr-usb-only-vX.Y.Z.hex` attached. A tag
+whose changelog entry still says `unreleased` fails the check and is not
+released.
+
 ## Case
 
 A 3D-printable case for the Gameboy cartridge reader is available in the
