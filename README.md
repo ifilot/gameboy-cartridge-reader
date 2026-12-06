@@ -138,7 +138,7 @@ The firmware and the board have separate versions:
 
 | Firmware | Boards |
 |---|---|
-| 3.2.0 (unreleased) | rev 2 |
+| 3.2.0 | rev 2 |
 | 3.1.0 | rev 2 |
 | 3.0.0 | rev 2 |
 | 2.0.0 | rev 2 |
