@@ -100,7 +100,10 @@ The reader runs with the Caterina USB bootloader (as on the Arduino Leonardo)
 in the boot section: fuses `FF/D8/CB` (low/high/extended), lock bits `2F`.
 Power-on starts the application. The reset button starts the bootloader for
 about 8 seconds, as a separate COM port with the same USB ID (2341:0036) but no
-serial number, which takes AVR109 at 57600 baud. Without a bootloader, use
+serial number, which takes AVR109 at 57600 baud. Firmware 3.2.0 and later also
+restart into the bootloader on the `BOOTLOAD` command, which the
+[GUI](https://github.com/ifilot/gameboy-cartridge-reader-gui) uses to update
+the firmware without the reset button. Without a bootloader, use
 `FF/D9/CB`. Read the actual board fuses and the
 [startup instructions](firmware/32u4/README.md#startup-and-programming)
 before programming: application-only ISP flashing erases the bootloader.
@@ -113,7 +116,7 @@ The firmware and the board have separate versions:
   serial protocol as its interface. A changed or removed command, or a
   dropped board revision, is MAJOR; a new command or a newly supported board
   revision is MINOR; a fix is PATCH. The firmware reports its version in
-  `READINFO` (`GBCR-AVR-V3.1.0`), releases are tagged `vX.Y.Z`, and
+  `READINFO` (`GBCR-AVR-V3.2.0`), releases are tagged `vX.Y.Z`, and
   [firmware/32u4/CHANGELOG.md](firmware/32u4/CHANGELOG.md) lists the changes
   and the board revisions each version supports.
 * **Board**: a revision number (rev 1, rev 2, ...) on the silkscreen and in
@@ -123,6 +126,7 @@ The firmware and the board have separate versions:
 
 | Firmware | Boards |
 |---|---|
+| 3.2.0 (unreleased) | rev 2 |
 | 3.1.0 | rev 2 |
 | 3.0.0 | rev 2 |
 | 2.0.0 | rev 2 |

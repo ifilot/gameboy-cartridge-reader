@@ -130,7 +130,7 @@ static void test_identity_and_framing(void)
     feed("DINFOCOMPTIME", 13);
     await_output(64);
     assert(!memcmp(output, "READINFO", 8));
-    assert(!memcmp(output + 8, "GBCR-AVR-V3.1.0", 16));
+    assert(!memcmp(output + 8, "GBCR-AVR-V3.2.0", 16));
     assert(!memcmp(output + 24, "COMPTIME", 8));
     assert(output[32 + 11] == 0);
     assert(output[48 + 8] == 0);
@@ -427,6 +427,20 @@ static void test_diagnostic_rejects_cartridge_operations(void)
 }
 #endif
 
+/* Last: the request cannot be withdrawn, as on the reader, which resets. */
+static void test_bootloader_request(void)
+{
+    fixture();
+    assert(!protocol_bootloader_requested());
+    command("BOOTLOAD");
+    assert(protocol_bootloader_requested());
+    clear_io();                     /* locked: nothing is a command any more */
+    feed("READINFOWR000000", 16);
+    steps(50);
+    assert(output_used == 0);
+    assert(!writes && !reads && !programs && !erases);
+}
+
 int main(void)
 {
     test_identity_and_framing();
@@ -442,6 +456,7 @@ int main(void)
 #else
     test_diagnostic_rejects_cartridge_operations();
 #endif
+    test_bootloader_request();      /* both images: replace the USB-only one too */
     puts(GBCR_USB_ONLY ? "USB-only protocol tests passed" : "Cartridge protocol tests passed");
     return 0;
 }

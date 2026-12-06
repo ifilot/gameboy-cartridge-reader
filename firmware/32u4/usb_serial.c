@@ -74,6 +74,11 @@ bool usb_serial_send(const uint8_t *data, uint8_t length)
     return sent;
 }
 
+void usb_serial_detach(void)
+{
+    USB_Disable();
+}
+
 void EVENT_USB_Device_ConfigurationChanged(void)
 {
     endpoints_ready = CDC_Device_ConfigureEndpoints(&cdc);

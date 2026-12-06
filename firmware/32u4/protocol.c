@@ -18,7 +18,8 @@
 enum phase { COMMAND, ECHO, REPLY, READ, READ_END, PAYLOAD, PROGRAM_START, PROGRAM_WAIT,
              ERASE_WAIT, ERASE_VERIFY, LOCKED };
 enum operation { NONE, INFO, TIME, STATUS, HEADER, BLOCK, WRITE, RAM_ON, RAM_OFF,
-                 RAM_WRITE, FLASH_ID, FLASH_WRITE, FLASH_WRITE_BANKED, FLASH_ERASE, DISCARD };
+                 RAM_WRITE, FLASH_ID, FLASH_WRITE, FLASH_WRITE_BANKED, FLASH_ERASE, DISCARD,
+                 BOOTLOADER };
 
 static enum phase phase;
 static enum operation operation;
@@ -27,9 +28,9 @@ static uint8_t packet[64], packet_length;
 static uint8_t payload[256];
 static uint16_t address, remaining, received, progress_ms, flash_started_ms, polls;
 static uint8_t value, bank, last_error;
-static bool flash_active;
+static bool flash_active, bootloader_requested;
 
-static const char board_info[16] = "GBCR-AVR-V3.1.0";
+static const char board_info[16] = "GBCR-AVR-V3.2.0";
 static const char build_date[16] = __DATE__;
 static const char build_time[16] = __TIME__;
 
@@ -88,6 +89,7 @@ static void decode(void)
     else if (matches("STATUS00")) operation = STATUS;
     else if (matches("READHDR0")) operation = HEADER;
     else if (matches("DEVIDSST")) operation = FLASH_ID;
+    else if (matches("BOOTLOAD")) operation = BOOTLOADER;
     else if (matches("RAMON000")) operation = RAM_ON;
     else if (matches("RAMOFF00")) operation = RAM_OFF;
     else if (matches("RMWR2k00") || matches("RMWR4kA0") || matches("RMWR4kB0")) {
@@ -122,7 +124,8 @@ static void decode(void)
         } else last_error = PROTOCOL_BAD_COMMAND;
     } else last_error = PROTOCOL_BAD_COMMAND;
 
-    if (GBCR_USB_ONLY && operation != NONE && operation != INFO && operation != TIME && operation != STATUS) {
+    if (GBCR_USB_ONLY && operation != NONE && operation != INFO && operation != TIME && operation != STATUS &&
+        operation != BOOTLOADER) {
         last_error = PROTOCOL_UNAVAILABLE;
         operation = remaining ? DISCARD : NONE;
     }
@@ -209,6 +212,12 @@ static void start_operation(uint16_t now)
         if (supported_flash()) cartridge_write(BANK_REGISTER, bank);
         else operation = DISCARD;
         phase = PAYLOAD;
+        break;
+    case BOOTLOADER:
+        /* The echo has been sent: main() restarts into the bootloader. Nothing
+         * that follows may become a cartridge command. */
+        bootloader_requested = true;
+        phase = LOCKED;
         break;
     case FLASH_ID:
         cartridge_flash_id(packet);
@@ -371,4 +380,9 @@ void protocol_task(uint16_t now)
     default:
         break;
     }
+}
+
+bool protocol_bootloader_requested(void)
+{
+    return bootloader_requested;
 }

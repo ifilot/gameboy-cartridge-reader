@@ -2,6 +2,7 @@
 #ifndef GBCR_PROTOCOL_H
 #define GBCR_PROTOCOL_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 enum protocol_error {
@@ -20,5 +21,8 @@ enum protocol_error {
 void protocol_reset(void);
 /* One bounded step; timestamps wrap naturally every 65536 ms. */
 void protocol_task(uint16_t now_ms);
+/* BOOTLOAD was received and echoed: restart into the bootloader. Protocol
+ * input stays locked from then on. */
+bool protocol_bootloader_requested(void);
 
 #endif

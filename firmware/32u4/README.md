@@ -28,7 +28,7 @@ to `0x0000..0x6fff`, leaving the 4 KiB boot area unused. Outputs:
 
 - `build/release/gbcr.hex`: full cartridge-reader application.
 - `build/usb-only/gbcr.hex`: USB diagnostic application with a GPIO-free cartridge
-  backend. Only `READINFO`, `COMPTIME` and `STATUS00` are available.
+  backend. Only `READINFO`, `COMPTIME`, `STATUS00` and `BOOTLOAD` are available.
 - Each directory also contains an ELF with debug symbols and a linker map.
 
 No dependencies are downloaded during the build. The vendored LUFA source is
@@ -83,7 +83,10 @@ AVRDUDE's default ISP chip erase removes an installed bootloader and may erase
 EEPROM. Do not use that example to preserve an existing USB bootloader. For a
 known compatible bootloader, keep its own fuse/boot-entry settings and use its
 documented application-update procedure. GBCR does not include a new bootloader
-or the P2000T application's bootloader-entry command.
+or the P2000T application's bootloader-entry command. With the Caterina
+bootloader, firmware 3.2.0 and later restart into it on the `BOOTLOAD`
+command (see below), so the GUI can update the firmware over USB without the
+reset button.
 
 After programming, disconnect the ISP programmer and power-cycle over USB.
 Windows should show a USB serial COM port with product string
@@ -147,7 +150,7 @@ cases; the lowercase `k` in existing RAM-write commands is significant.
 
 | Command | After the eight-byte echo |
 | --- | --- |
-| `READINFO` | 16 bytes: `GBCR-AVR-V3.1.0` plus one NUL |
+| `READINFO` | 16 bytes: `GBCR-AVR-V3.2.0` plus one NUL |
 | `COMPTIME` | Build date and time, each in a zero-padded 16-byte field |
 | `READHDR0` | First `0x150` cartridge bytes |
 | `RDBKhhhh` | 4096 bytes at aligned 16-bit address `hhhh` |
@@ -160,6 +163,7 @@ cases; the lowercase `k` in existing RAM-write commands is significant.
 | `ESSThhhh` | Erase aligned 4 KiB sector `0000..7000`; two-byte big-endian poll count, `FFFF` on failure |
 | `WBhhhhbb` (new in 3.1) | As `WRSThhhh`, for an MBC1-style flash cartridge: bank `01` is written to `2000` for the ID and unlock cycles, bank `bb` before each data cycle |
 | `STATUS00` (new) | Two bytes: last failure, USB-only flag (0 or 1); consumes the saved failure |
+| `BOOTLOAD` (new in 3.2) | Nothing more: about 100 ms after the echo the reader leaves USB and restarts into the Caterina bootloader (a watchdog reset with the boot key `0x7777` at `0x0800` and at `RAMEND-1`). Later input is ignored. Also in the USB-only image |
 | Unknown/invalid command | Echo only; save an error without performing the command |
 
 Status values: 0 success/no saved failure, 1 invalid command/hex, 2 invalid

@@ -13,6 +13,17 @@ The firmware reports its version in `READINFO` (`GBCR-AVR-Vx.y.z`). Releases
 are tagged `vx.y.z`. Board revisions are counted separately (`hw-revN`), see
 the [README](../../README.md#versioning).
 
+## [3.2.0] - unreleased
+
+Supported boards: rev 2.
+
+### Added
+
+- `BOOTLOAD`: restart into the Caterina bootloader, so that the GUI can
+  update the firmware over USB without the reset button. The reader echoes
+  the command, leaves USB and restarts with a watchdog reset and the boot
+  key that Caterina looks for. Also in the USB-only diagnostic image.
+
 ## [3.1.0] - 2026-12-06
 
 Supported boards: rev 2.

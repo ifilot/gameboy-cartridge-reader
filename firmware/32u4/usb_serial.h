@@ -14,5 +14,7 @@ uint8_t usb_serial_session(void);
  * No caller may busy-wait on these functions. */
 int16_t usb_serial_read(void);
 bool usb_serial_send(const uint8_t *data, uint8_t length);
+/* Leave the bus (before a reset into the bootloader). */
+void usb_serial_detach(void);
 
 #endif
