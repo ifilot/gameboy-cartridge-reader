@@ -13,7 +13,7 @@ The firmware reports its version in `READINFO` (`GBCR-AVR-Vx.y.z`). Releases
 are tagged `vx.y.z`. Board revisions are counted separately (`hw-revN`), see
 the [README](../../README.md#versioning).
 
-## [3.1.0] - 2026-12-06
+## [3.1.0] - unreleased
 
 Supported boards: rev 2.
 
