@@ -64,6 +64,10 @@ use a hot plate to solder the SMD components efficiently and accurately.
 
 <img src="img/pcb.png" style="width: 50%;" alt="PCB">
 
+The current board is **rev 2** (on the silkscreen and in the schematic's
+title block). The Gerbers in [pcb/32u4/GERBERS](pcb/32u4/GERBERS) are the ones
+it was made from.
+
 ### Schematic
 
 ![PCB schematic](pcb/32u4/dmg-gbc-cartridge-reader.svg)
@@ -100,6 +104,31 @@ serial number, which takes AVR109 at 57600 baud. Without a bootloader, use
 `FF/D9/CB`. Read the actual board fuses and the
 [startup instructions](firmware/32u4/README.md#startup-and-programming)
 before programming: application-only ISP flashing erases the bootloader.
+
+## Versioning
+
+The firmware and the board have separate versions:
+
+* **Firmware**: [semantic versioning](https://semver.org/) with the USB
+  serial protocol as its interface. A changed or removed command, or a
+  dropped board revision, is MAJOR; a new command or a newly supported board
+  revision is MINOR; a fix is PATCH. The firmware reports its version in
+  `READINFO` (`GBCR-AVR-V3.1.0`), releases are tagged `vX.Y.Z`, and
+  [firmware/32u4/CHANGELOG.md](firmware/32u4/CHANGELOG.md) lists the changes
+  and the board revisions each version supports.
+* **Board**: a revision number (rev 1, rev 2, ...) on the silkscreen and in
+  the KiCad title block. A new board that goes to the fab gets the next
+  number, however small the change, and the commit with its Gerbers is
+  tagged `hw-revN`.
+
+| Firmware | Boards |
+|---|---|
+| 3.1.0 | rev 2 |
+| 3.0.0 | rev 2 |
+| 2.0.0 | rev 2 |
+
+The tag `v1.0.0` (January 2025) predates this scheme: it is a release of the
+whole project, with firmware 2.0.0 and board rev 2.
 
 ## Case
 

@@ -3,15 +3,26 @@ name: firmware
 on:
   push:
     branches: [master, develop]
+    tags: ['v*']          # firmware releases; paths are not checked for tags
     paths: ['firmware/**', '.github/workflows/build-firmware.yml']
   pull_request:
     paths: ['firmware/**', '.github/workflows/build-firmware.yml']
+
+permissions:
+  contents: read
 
 jobs:
   avr:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check that the tag matches the firmware version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(sed -n 's/.*board_info\[16\] = "GBCR-AVR-V\([0-9.]*\)".*/\1/p' firmware/32u4/protocol.c)
+          echo "tag ${GITHUB_REF_NAME}, firmware ${version}"
+          test "v${version}" = "${GITHUB_REF_NAME}"
+          grep -q "^## \[${version}\]" firmware/32u4/CHANGELOG.md
       - name: Install open-source AVR tools
         run: sudo apt-get update && sudo apt-get install -y gcc-avr avr-libc binutils-avr make build-essential
       - name: Build application and USB diagnostic images
@@ -28,3 +39,27 @@ jobs:
             firmware/32u4/build/usb-only/gbcr.hex
             firmware/32u4/build/usb-only/gbcr.elf
             firmware/32u4/build/usb-only/gbcr.map
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [avr]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gbcr-atmega32u4-firmware
+          path: artifacts
+      - name: Publish tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          cp artifacts/release/gbcr.hex "gbcr-${RELEASE_TAG}.hex"
+          cp artifacts/usb-only/gbcr.hex "gbcr-usb-only-${RELEASE_TAG}.hex"
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --title "Firmware $RELEASE_TAG" --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" "gbcr-${RELEASE_TAG}.hex" "gbcr-usb-only-${RELEASE_TAG}.hex" --clobber
