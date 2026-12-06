@@ -36,8 +36,9 @@ $(TARGET).hex: $(TARGET).elf
 $(BUILD)/%.o: %.c Makefile
 	@mkdir -p $(dir $@)
 	$(AVR_PREFIX)gcc $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+# --format=avr, not -C: newer binutils-avr (2.43) dropped the short option.
 size: $(TARGET).elf
-	$(AVR_PREFIX)size -C --mcu=$(MCU) $<
+	$(AVR_PREFIX)size --format=avr --mcu=$(MCU) $<
 usb-only:
 	$(MAKE) USB_ONLY=1 all
 
