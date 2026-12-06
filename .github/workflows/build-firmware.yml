@@ -15,7 +15,7 @@ jobs:
   avr:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check that the tag matches the firmware version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -29,7 +29,7 @@ jobs:
         run: make -C firmware/32u4 -j4 all usb-only
       - name: Test protocol with sanitizers
         run: make -C firmware/32u4 test-sanitize
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gbcr-atmega32u4-firmware
           path: |
@@ -47,7 +47,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: gbcr-atmega32u4-firmware
           path: artifacts
