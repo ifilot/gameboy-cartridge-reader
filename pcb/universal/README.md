@@ -1,4 +1,4 @@
-# Universal · Rev A
+# Universal · Base Rev B and slot Rev A
 
 USB-C top-loading reader for GB, GBC and GBA cartridges. This is a routed
 hardware prototype. It has not been built or electrically tested. The 32U4
@@ -48,8 +48,8 @@ the base or down the upright. Both boards are nominally 1.6 mm thick.
 | J2 | Rear USB-C centered at X 52 | GBA SP footprint centered at (40, 12) |
 
 The base has BOOT at (29, 17), RUN at (78, 17), a cartridge power LED at
-(25, 7), SWD at (82.54, 24) and the voltage shunt centered at (16.54, 9).
-Reserve access to the shunt, room for the USB plug and clearance underneath
+(25, 7), SWD at (82.54, 24) and J4 centered at (15.5, 9).
+Reserve space for the sensor plug and cable bend, the USB plug and clearance underneath
 for all header tails. The SWD pins run left to right as SWCLK, GND, SWDIO.
 
 The nominal insertion plane passes through **(51, 36)**, the center of the
@@ -83,29 +83,66 @@ Set `explode=0` for the seated model or use a positive value to separate it.
 | U3 | [LT1763CS8-3.3](https://www.analog.com/media/en/technical-documentation/data-sheets/1763fh.pdf) | SOIC-8, 3.9 mm body |
 | U4–U7 | [SN74LVC8T245DW](https://www.ti.com/product/SN74LVC8T245) | Wide SOIC-24 |
 | U8 | [SN74LVC06AD](https://www.ti.com/product/SN74LVC06A) | SOIC-14 |
+| U9 | [LTC1470CS8](https://www.analog.com/en/products/ltc1470.html) | SOIC-8, 3.9 mm body |
 
-The RP2040 requires QFN. All seven support ICs use 1.27 mm lead pitch.
+The RP2040 requires QFN. All eight support ICs use 1.27 mm lead pitch.
 U3 uses local feedback on SENSE. BYP is open. C3 is a 10 µF 0805 ceramic.
 Choose a part that retains at least 3.3 µF at 3.3 V across temperature and
 tolerance. Budget the shared 3.3 V rail for the regulator's 500 mA limit and
 check dissipation at the actual load. U8 uses one open-drain inverter for the
 shared RESET / CS2 line. Its other five inputs are grounded.
 
-## Voltage selection
+## Automatic cartridge voltage
 
-**Unplug USB before moving JP1, mating the boards or changing cartridges.**
-Fit one 2.54 mm shunt. There is no automatic voltage detection or firmware
-interlock. Never apply the 5 V setting to a GBA cartridge.
+Base Rev B replaces the Rev A jumper with a **three-wire enclosure harness**.
+U9 selects power for J1 pins 1 and 2, cartridge pin 1 and the B sides of U4–U7.
+The RP2040 side stays at 3.3 V. No GPIO or firmware command selects the voltage.
+The LED indicates cartridge power only. The reader cannot identify the shell
+in software or verify that the enclosure switches selected the right voltage.
 
-| JP1 | Supply to J1 pins 1 and 2, the cartridge and translator B sides |
+![Wiring of the two normally unactuated contacts](sensor.svg)
+
+Use a mating JST XHP-3 housing and three XH contacts appropriate to the wire
+gauge. J4 is 2.50 mm pitch. The inter-board header remains 2.54 mm. Two
+[Omron D2F-01FL](https://omronfs.omron.com/en_US/ecb/products/pdf/en-d2f.pdf)
+low-force, low-current lever switches are candidate enclosure parts. Use dry
+contacts only. These external parts are separate from the board BOM.
+
+| J4 pin | Wire to |
 |---|---|
-| Open | Disconnected |
-| 1–2, left | GBA, regulated 3.3 V |
-| 2–3, right | GB / GBC, USB VBUS nominally 5 V |
+| 1, EN_3V | S2 normally closed, for the shorter GBA shell |
+| 2, SENSOR_COM | S1 common. Connect S1 normally open to S2 common |
+| 3, EN_5V | S2 normally open, for tall GB/GBC shells only |
 
-U3 supplies the RP2040 and translator A sides at 3.3 V. D1 indicates the
-presence of cartridge power. Its color does not identify the selected voltage.
-The LED is fitted on the base. Both boards share ground.
+S1 senses full insertion at the bottom of the guide. S2 senses the taller
+shell. Locate S2 above the **highest fully seated GBA shell** and below the
+top of the shortest seated GB/GBC shell, against a solid area of the shell.
+Allow for lever travel, shell tilt, guide clearance and printing tolerances.
+A GBA shell may pass S2 on the way down. Ensure S2 has returned to NC
+before S1 can close. On withdrawal, S1 must open before S2 can change.
+Use a mechanical stop to prevent switch overtravel. Verify the geometry
+against real shells. Unusual shells and adapters need individual qualification.
+
+| State | U9 EN1, EN0 | CART |
+|---|---|---|
+| Unplugged harness or S1 open | 0, 0 | Off |
+| S1 closed, S2 released | 1, 0 | 3.3 V |
+| S1 closed, S2 pressed | 0, 1 | USB VBUS, nominally 5 V |
+| Both returns driven | 1, 1 | Off |
+
+R16 limits current in the feed. R17 and R18 pull the returns low. A single
+closed path draws about 1.9 mA at 5 V. R19 discharges CART when U9 disconnects
+it. Off means high impedance at U9. Stored charge takes time to dissipate.
+A stuck S2, reversed returns or a misplaced lever **can apply 5 V to a GBA
+cartridge**. The electrical checks cannot validate the mechanics.
+
+Follow the [LTC1470 data sheet, pages 4 and 7](https://www.analog.com/media/en/technical-documentation/data-sheets/14701fa.pdf).
+Check for 4.75–5.25 V at U9 pin 2 under load. Keep the bus idle during
+insertion and removal. Release S1 and allow CART to discharge before
+disconnecting USB. U9 requires both enables inactive at least 100 µs before
+5VIN is removed. An unexpected USB disconnect can violate that timing.
+The design has no hold-up circuit or hot-swap firmware. Disconnect USB
+before mating the two boards or changing the harness.
 
 ## Interface
 
@@ -134,7 +171,7 @@ GB uses AD as address and D as data. GBA ROM uses AD for the low 16 word
 address bits and then for data, with D holding the upper eight address bits.
 The board grounds CLK/PHI and leaves cartridge pin 31 isolated. Accessories
 requiring a clock or IRQ and the project's AUDIO-based flash programming
-interface are outside Rev A's scope.
+interface are outside this design's scope.
 
 ## Prototype checks
 
@@ -146,10 +183,15 @@ interface are outside Rev A's scope.
 2. With no cartridge, confirm continuity and isolation, then power the base
    from a current-limited source. Check 3.3 V and the RP2040 core rail. Verify
    USB boot with BOOT held during reset.
-3. With power disconnected, fit the upright and set JP1 to 3.3 V. Check
-   cartridge pin 1 voltage relative to pin 32 after power-up. Repeat for 5 V
-   with no cartridge, then return to 3.3 V. Check control levels through reset.
-4. Before using a valuable cartridge, verify bus turnaround and voltage levels
+3. Connect the upright and harness with USB unplugged. Use empty shells or
+   nonconductive gauges with no cartridge electronics. Power the base and
+   measure pin 1 relative to pin 32 at the slot for every state in the table.
+   Check the no-harness case too. Stop if the results differ.
+4. Scope CART and both enable inputs through slow and fast insertion,
+   withdrawal, contact bounce and tilted insertion. Reject any 5 V pulse
+   with a GBA gauge. Check discharge between cartridges and the shutdown
+   sequence. Validate translator signals during power transitions.
+5. Before using a valuable cartridge, verify bus turnaround and voltage levels
    on a test fixture. Compare repeated read-only dumps against known data.
 
 Run these checks from this directory with KiCad 10 and Python 3. The Python

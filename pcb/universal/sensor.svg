@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="418" viewBox="0 0 1040 418" role="img" aria-labelledby="title description">
+ <title id="title">Universal Rev B cartridge sensor harness</title>
+ <desc id="description">J4 pin 2 runs to the normally open seating switch. Its output feeds the common on the shell switch. The normally closed return goes to pin 1, the normally open return to pin 3.</desc>
+ <style>
+ text { font-family: sans-serif; fill:#152f3b; font-size:17px }
+ .head {font-size:23px;font-weight:bold}
+ .lab {font-size:15px;font-weight:bold;letter-spacing:1px}
+ .wire {fill:none;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+ .pin {fill:white;stroke:#152f3b;stroke-width:3}
+ </style>
+ <rect width="1040" height="418" rx="14" fill="#f3f6f7"/>
+ <text x="32" y="42" class="head">Universal  /  Cartridge sensor harness</text>
+ <text x="32" y="72">Contacts shown with the slot empty. Both switches mount in the enclosure.</text>
+ <rect x="34" y="108" width="218" height="228" rx="10" fill="#dbe6eb"/>
+ <text x="54" y="139" class="lab">J4   ·   JST XH</text>
+ <text x="54" y="178">1   GBA   /   3.3 V</text>
+ <text x="54" y="246">2   Feed</text>
+ <text x="54" y="313">3   GB, GBC   /   5 V</text>
+ <rect x="340" y="176" width="244" height="128" rx="10" fill="#fff" stroke="#bbc9cf"/>
+ <text x="358" y="201" class="lab">S1   ·   FULLY SEATED</text>
+ <rect x="650" y="108" width="248" height="228" rx="10" fill="#fff" stroke="#bbc9cf"/>
+ <text x="669" y="139" class="lab">S2   ·   TALL SHELL</text>
+ <path class="wire" stroke="#007464" d="M252 172H297V94H949V172H834"/>
+ <path class="wire" stroke="#b0581d" d="M252 307H297V349H949V307H834"/>
+ <path class="wire" stroke="#20455a" d="M252 240H403L512 213M522 240H706L834 172"/>
+ <g class="pin">
+  <circle cx="252" cy="172" r="6"/><circle cx="252" cy="240" r="6"/><circle cx="252" cy="307" r="6"/>
+  <circle cx="403" cy="240" r="6"/><circle cx="522" cy="240" r="6"/>
+  <circle cx="706" cy="240" r="6"/><circle cx="834" cy="172" r="6"/><circle cx="834" cy="307" r="6"/>
+ </g>
+ <text x="381" y="276">COM</text><text x="508" y="276">NO</text>
+ <text x="686" y="276">COM</text><text x="786" y="171">NC</text><text x="786" y="312">NO</text>
+ <text x="32" y="388">S2 must settle before S1 closes. S1 opens first on withdrawal. Leave S1 NC unconnected.</text>
+</svg>

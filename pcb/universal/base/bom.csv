@@ -16,7 +16,15 @@ R6,5k1,Resistor_SMD:R_0603_1608Metric
 U3,LT1763CS8-3.3,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm
 C2,4u7,Capacitor_SMD:C_0603_1608Metric
 C3,10u,Capacitor_SMD:C_0805_2012Metric
-JP1,Voltage,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical
+J4,Shell sensor,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical
+U9,LTC1470CS8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm
+R16,470,Resistor_SMD:R_0603_1608Metric
+R17,2k2,Resistor_SMD:R_0603_1608Metric
+R18,2k2,Resistor_SMD:R_0603_1608Metric
+R19,1k,Resistor_SMD:R_0603_1608Metric
+C26,100n,Capacitor_SMD:C_0603_1608Metric
+C27,100n,Capacitor_SMD:C_0603_1608Metric
+C28,100n,Capacitor_SMD:C_0603_1608Metric
 D1,Green,LED_SMD:LED_0603_1608Metric
 R7,2k2,Resistor_SMD:R_0603_1608Metric
 Y1,ABM8-272-T3,Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm

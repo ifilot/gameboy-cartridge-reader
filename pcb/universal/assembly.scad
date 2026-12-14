@@ -1,4 +1,4 @@
-// Universal Rev A. Dimensions in mm. The origin is the rear left of the
+// Universal base Rev B / slot Rev A. Dimensions in mm. The origin is the rear left of the
 // base component surface. Front is -Y, up is +Z. This is a fit reference.
 // Change these two values to match the connectors you buy.
 header_height = 2.54;
@@ -36,10 +36,15 @@ module base() {
         color(metal) translate([x-2.25,-18.7,0]) cube([4.5,3.4,1.7]);
         color(body) translate([x,-17,1.7]) cylinder(d=1.8,h=0.8);
     }
-    for(x=[16.54,82.54])
-        color(body) translate([x-3.81,x<20?-10.27:-25.27,0]) cube([7.62,2.54,2.54]);
-    for(x=[14:2.54:19.1],y=[9])
-        color(gold) translate([x-0.32,-y-0.32,-3]) cube([0.64,0.64,11.54]);
+    color(body) translate([78.73,-25.27,0]) cube([7.62,2.54,2.54]);
+    // J4 JST XH. Leave space above this envelope for the cable and plug.
+    color([0.92,0.9,0.84]) difference() {
+        translate([10.05,-12.4,0]) cube([10.9,5.75,7]);
+        translate([10.7,-11.8,1]) cube([9.6,4.55,7]);
+    }
+    for(x=[13,15.5,18])
+        color(gold) translate([x-0.32,-9.32,-3]) cube([0.64,0.64,9]);
+    color(body) translate([13.05,-24.45,0]) cube([3.9,4.9,1.75]);
     for(x=[80:2.54:85.1])
         color(gold) translate([x-0.32,-24.32,-3]) cube([0.64,0.64,11.54]);
     color([0.16,0.9,0.48]) translate([24,-7.5,0]) cube([2,1,1]);

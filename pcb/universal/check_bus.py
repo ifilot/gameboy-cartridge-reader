@@ -27,6 +27,26 @@ def net(board, ref, pin):
     return board[ref][1][str(pin)][0]
 
 
+def check_sensor(base):
+    """Match the LTC1470 pinout and its active-high truth table to the harness."""
+    assert 'JP1' not in base
+    assert [net(base, 'J4', i) for i in (1, 2, 3)] == ['EN_3V', 'SENSOR_COM', 'EN_5V']
+    assert [net(base, 'U9', i) for i in range(1, 9)] == [
+        'CART', 'V5', 'EN_3V', 'EN_5V', 'GND', 'V33', 'V33', 'CART'
+    ]
+    for ref, ends in [('R16', ('V5', 'SENSOR_COM')), ('R17', ('GND', 'EN_3V')),
+                      ('R18', ('GND', 'EN_5V')), ('R19', ('CART', 'GND'))]:
+        assert {net(base, ref, i) for i in (1, 2)} == set(ends)
+
+    # Dry contacts connect J4.2 to the indicated returns. The open inputs
+    # are pulled low. Equal enables disconnect both power paths.
+    for returns, expected in [((), None), ((1,), 'V33'), ((3,), 'V5'), ((1, 3), None)]:
+        high = {net(base, 'J4', i) for i in returns}
+        en1, en0 = (net(base, 'U9', pin) in high for pin in (3, 4))
+        supply = None if en0 == en1 else net(base, 'U9', 2 if en0 else 6)
+        assert supply == expected, returns
+
+
 def check():
     base, slot = map(footprints, ('base', 'slot'))
     for board in (base, slot):
@@ -74,8 +94,8 @@ def check():
         assert [net(base, chip, p) for p in (1, 22, 23, 24)] == ['V33', 'GND', 'CART', 'CART']
         assert net(base, chip, 2) == dict(U4='AD_OUT', U5='AD_OUT', U6='D_OUT', U7='V33')[chip]
     assert [net(base, 'U1', i) for i in (40, 41)] == ['AD_OUT', 'D_OUT']
-    assert [net(base, 'JP1', i) for i in (1, 2, 3)] == ['V33', 'CART', 'V5']
-    print('J1 geometry, 40 contacts, cartridge pinout, translators and GPIO mapping passed.')
+    check_sensor(base)
+    print('Sensor wiring, J1 geometry, 40 contacts, cartridge pinout, translators and GPIO mapping passed.')
 
 
 if __name__ == '__main__':
