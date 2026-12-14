@@ -1,0 +1,5 @@
+Reference,Value,Footprint
+J1,Female 2x20 RA,Connector_PinSocket_2.54mm:PinSocket_2x20_P2.54mm_Horizontal
+J2,GBA SP,Universal:GBA
+C1,100n,Capacitor_SMD:C_0603_1608Metric
+C2,4u7,Capacitor_SMD:C_0603_1608Metric

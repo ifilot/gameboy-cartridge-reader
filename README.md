@@ -54,6 +54,12 @@ live in [gameboy-cartridge-reader-gui](https://github.com/ifilot/gameboy-cartrid
 They talk to the reader over the USB serial protocol described in the
 [firmware guide](firmware/32u4/README.md).
 
+## Universal top-loader
+
+The [Universal hardware prototype](pcb/universal/README.md) pairs an RP2040
+base with a removable upright cartridge slot for GB, GBC and GBA cartridges.
+It requires new firmware. The released ATmega32U4 reader is documented below.
+
 ## PCB
 
 The PCB primarily utilizes SMD components, with the exception of the 16 MHz
