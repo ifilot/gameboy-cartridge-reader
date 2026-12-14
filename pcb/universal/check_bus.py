@@ -9,6 +9,10 @@ def footprints(board):
     for block in path.read_text().split('\n\t(footprint "')[1:]:
         ref = re.search(r'\(property "Reference" "([^"]+)"', block)[1]
         origin = re.search(r'\(at ([^)]+)\)', block)[1]
+        if ref.startswith('H'):
+            assert 'MountingHole_3.2mm_M3"' in block and '(drill 3.2)' in block
+        if ref.startswith('U') and ref != 'U1':
+            assert block.startswith("Package_SO:SOIC-"), ref
         pins = {}
         for pad in block.split('\n\t\t(pad "')[1:]:
             pad = pad.split('\n\t\t)', 1)[0]
@@ -25,6 +29,8 @@ def net(board, ref, pin):
 
 def check():
     base, slot = map(footprints, ('base', 'slot'))
+    for board in (base, slot):
+        assert {k for k in board if k.startswith('H')} == {'H1', 'H2', 'H3', 'H4'}
     # Front is away from USB. The slot on the upright faces the operator.
     assert base['J1'][0] == '26.87 37.785 90'
     assert base['J2'][0] == '52 3.675 180'
@@ -56,8 +62,14 @@ def check():
         a = (10 - i % 8) if i < 24 else (5 - i % 8)
         assert net(base, chip, a) == net(base, 'U1', gpio_pads[i]), i
         assert net(base, chip, 24 - a) == signal, i
-    assert net(base, 'U1', 39) == net(base, 'Q1', 1)
-    assert net(base, 'Q1', 3) == 'CS2_N'
+    assert net(base, 'U1', 39) == net(base, 'U8', 1)
+    assert [net(base, 'U8', k) for k in (3, 5, 7, 9, 11, 13)] == ['GND'] * 6
+    assert net(base, 'U8', 14) == 'V33'
+    assert [net(base, 'U3', k) for k in (1, 2, 3, 5, 6, 7, 8)] == [
+        'V33', 'V33', 'GND', 'V5', 'GND', 'GND', 'V5'
+    ]
+    assert net(base, 'U3', 4).startswith('unconnected-')
+    assert net(base, 'U8', 2) == 'CS2_N'
     for chip in ('U4', 'U5', 'U6', 'U7'):
         assert [net(base, chip, p) for p in (1, 22, 23, 24)] == ['V33', 'GND', 'CART', 'CART']
         assert net(base, chip, 2) == dict(U4='AD_OUT', U5='AD_OUT', U6='D_OUT', U7='V33')[chip]

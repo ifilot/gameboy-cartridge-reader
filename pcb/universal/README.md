@@ -10,7 +10,11 @@ firmware cannot run on it. RP2040 firmware and host integration are separate wor
 
 ![Centered slot with a label-facing orientation card](orientation.png)
 
-[View the exploded assembly](exploded.png)
+[Front exploded view](exploded.png) · [Rear exploded view](rear.png) ·
+[Cartridge connector close-up](slot-detail.png) · [Slot STEP model](models/GBA-SP.step)
+
+The images use the populated KiCad boards. The orientation card is a visual aid.
+Both exploded views separate the boards along the insertion axis.
 
 ## Assembly and enclosure
 
@@ -36,7 +40,7 @@ the base or down the upright. Both boards are nominally 1.6 mm thick.
 
 | Feature | Base | Slot |
 |---|---|---|
-| Outline | 102 × 72 | 80 × 38 |
+| Outline | 102 × 72 | 80 × 30 |
 | Layers | F.Cu, GND, V33, B.Cu | F.Cu, B.Cu with GND fill |
 | 3.2 mm mounting holes | X 4 and 98, Y 4 and 68 | X 6 and 74, Y 8 and 26 |
 | J1 pad 1 | (26.87, 37.785) | (15.87, 24.70) |
@@ -59,12 +63,33 @@ The assembled slot board spans base X 11–91. Its front laminate surface
 is at base Y 33.975 assuming socket contacts 3.81 and 1.27 mm above the PCB.
 With a 2.54 mm male spacer and 12.57 mm from the socket mouth to the odd
 pad row, the slot board top sits **39.81 mm above the base component surface**.
-The lower edge clears the base by 1.81 mm. This assumes fully seated housings.
+The bottom PCB edge clears the base by **9.81 mm**. The right-angle female
+socket projects **7.27 mm below the PCB**, down to the male spacer at 2.54 mm.
+The last drill row is 2.76 mm from the PCB edge. The shorter laminate leaves
+the fully seated slot height unchanged. Leave the space below the PCB open
+for the connector. The four M3 holes on each board have 3.2 mm unplated bores.
 The nominal socket body is 8.51 mm long. Verify the bend, contact depth, male
 post length and actual connector stack before freezing the case. Check the
 cartridge shell path with both GB and GBA shells. The slot outline comes from
 the existing reader. The model simplifies the socket and omits small parts.
 Set `explode=0` for the seated model or use a positive value to separate it.
+
+## Components
+
+| Ref | Part | Package |
+|---|---|---|
+| U1 | [RP2040](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf) | QFN-56 with exposed ground pad, 0.4 mm pitch |
+| U2 | W25Q16JVSSIQ | SOIC-8, 5.3 mm body |
+| U3 | [LT1763CS8-3.3](https://www.analog.com/media/en/technical-documentation/data-sheets/1763fh.pdf) | SOIC-8, 3.9 mm body |
+| U4–U7 | [SN74LVC8T245DW](https://www.ti.com/product/SN74LVC8T245) | Wide SOIC-24 |
+| U8 | [SN74LVC06AD](https://www.ti.com/product/SN74LVC06A) | SOIC-14 |
+
+The RP2040 requires QFN. All seven support ICs use 1.27 mm lead pitch.
+U3 uses local feedback on SENSE. BYP is open. C3 is a 10 µF 0805 ceramic.
+Choose a part that retains at least 3.3 µF at 3.3 V across temperature and
+tolerance. Budget the shared 3.3 V rail for the regulator's 500 mA limit and
+check dissipation at the actual load. U8 uses one open-drain inverter for the
+shared RESET / CS2 line. Its other five inputs are grounded.
 
 ## Voltage selection
 
@@ -95,7 +120,7 @@ returns between bus groups.
 | 7–10, 12–15 | AD0–7 | 6–13 | GP0–7 via U4 |
 | 17–20, 22–25 | AD8–15 | 14–21 | GP8–15 via U5 |
 | 27–30, 32–35 | D0–7 | 22–29 | GP16–23 via U6 |
-| 37 | CS2_N / RESET | 30 | GP27 high pulls low via Q1 |
+| 37 | CS2_N / RESET | 30 | GP27 high pulls low via U8 |
 
 U4–U6 are always enabled when powered. GP28 controls AD direction and GP29
 controls D direction. High drives toward the cartridge. Pull-ups default both
@@ -113,7 +138,7 @@ interface are outside Rev A's scope.
 
 ## Prototype checks
 
-1. Confirm footprints and polarity against purchased parts. Use 0603 passives,
+1. Confirm footprints and polarity against purchased parts. Use 0603 passives except C3,
    15 pF C0G crystal capacitors and ceramic bypass capacitors rated for the rail
    with DC bias margin. Use the specified 12 MHz crystal. Check the fabricator's
    limits against 0.15 mm signal traces, 0.125 mm clearance and 0.50/0.25 mm vias.
@@ -143,3 +168,32 @@ done
 Design references include [Hardware design with RP2040](https://datasheets.raspberrypi.com/rp2040/hardware-design-with-rp2040.pdf),
 the [SN74LVC8T245 data sheet](https://www.ti.com/lit/ds/symlink/sn74lvc8t245.pdf)
 and [GBATEK](https://akkit.org/info/gbatek.htm).
+
+
+## Rebuilding the models and images
+
+[slot.py](models/slot.py) generates the KiCad STEP file and the four STL
+groups used by [assembly.scad](assembly.scad). The geometry uses the existing
+1.5 mm pitch, pad, clip and locating hole positions. The housing, reliefs,
+contact shapes and clip folds were estimated from the
+[SilentModding front and back photo](https://www.silentmodding.com/en/game-boy-advance-sp-cartridge-slot.html)
+and [RetroReiZ gallery](https://retroreiz.de/shop/werkstatt/ersatzteile-fuer-gameboy-advance-sp/ersatz-spiel-modulleser-fuer-gameboy-advance-sp/).
+Check the fit against the part you purchase. No vendor mechanical drawing was
+available for this specific connector.
+
+Run from the repository root with CadQuery 2.8, KiCad 10 and its 3D libraries,
+and Blender with Cycles denoising. The checked-in renders used Blender 3.3.
+The exports include the mask, copper, pads, silk and STEP components.
+The local J1 footprint keeps the KiCad socket's geometry and omits the silk
+outline that would extend past the shortened PCB.
+
+```sh
+python3 pcb/universal/models/slot.py
+mkdir -p build/universal
+for board in base slot; do
+    kicad-cli pcb export glb -f --cut-vias-in-body --include-tracks \
+        --include-pads --include-soldermask --include-silkscreen \
+        -o "build/universal/$board.glb" "pcb/universal/$board/universal-$board.kicad_pcb"
+done
+blender -b --factory-startup --python-exit-code 1 --python pcb/universal/models/render.py
+```

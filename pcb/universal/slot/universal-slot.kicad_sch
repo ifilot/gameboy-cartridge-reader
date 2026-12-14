@@ -1,6 +1,6 @@
 (kicad_sch (version 20250114)(generator "eeschema")(uuid "194a4d1a-0aa0-5cab-92dc-af65690cfefb")(paper "A4")(title_block(title "Universal / slot")(rev "A"))
 (lib_symbols
-(symbol "Universal:Female_2x20_RA" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "J" (at 0.0 31.75 0)(effects(font(size 1.05 1.05))))(property "Value" "Female_2x20_RA" (at 0.0 29.21 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Connector_PinSocket_2.54mm:PinSocket_2x20_P2.54mm_Horizontal" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "Female_2x20_RA_0_1"(rectangle(start -12.7 26.67)(end 12.7 -26.67)(stroke(width 0.254)(type default))(fill(type background))))(symbol "Female_2x20_RA_1_1"
+(symbol "Universal:Female_2x20_RA" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "J" (at 0.0 31.75 0)(effects(font(size 1.05 1.05))))(property "Value" "Female_2x20_RA" (at 0.0 29.21 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Universal:Socket_2x20_RA_Overhang" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "Female_2x20_RA_0_1"(rectangle(start -12.7 26.67)(end 12.7 -26.67)(stroke(width 0.254)(type default))(fill(type background))))(symbol "Female_2x20_RA_1_1"
 (pin passive line(at -16.51 24.13 0)(length 3.81)(name "1" (effects(font(size 1 1))))(number "1" (effects(font(size 0.9 0.9)))))
 (pin passive line(at -16.51 21.59 0)(length 3.81)(name "2" (effects(font(size 1 1))))(number "2" (effects(font(size 0.9 0.9)))))
 (pin passive line(at -16.51 19.05 0)(length 3.81)(name "3" (effects(font(size 1 1))))(number "3" (effects(font(size 0.9 0.9)))))
@@ -123,7 +123,7 @@
 (global_label "GND" (shape bidirectional)(at 78.74 54.61 0)(effects(font(size 1 1))(justify left)))
 (global_label "GND" (shape bidirectional)(at 78.74 52.07 0)(effects(font(size 1 1))(justify left)))
 (symbol(lib_id "Universal:Female_2x20_RA")(at 62.23 76.2 0)(unit 1)(exclude_from_sim no)(in_bom yes)(on_board yes)(dnp no)(uuid "93d5d966-764c-56ff-b1ab-84d563a086c5")
-(property "Reference" "J1" (at 62.23 44.45 0)(effects(font(size 1.05 1.05))))(property "Value" "Female 2x20 RA" (at 62.23 46.99 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Connector_PinSocket_2.54mm:PinSocket_2x20_P2.54mm_Horizontal" (at 62.23 76.2 0)(hide yes)(effects(font(size 1.05 1.05))))
+(property "Reference" "J1" (at 62.23 44.45 0)(effects(font(size 1.05 1.05))))(property "Value" "Female 2x20 RA" (at 62.23 46.99 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Universal:Socket_2x20_RA_Overhang" (at 62.23 76.2 0)(hide yes)(effects(font(size 1.05 1.05))))
 (pin "1"(uuid "9883fca3-bca5-5272-a0b9-f1a613992194"))
 (pin "2"(uuid "fdfccfbd-6a71-5024-90ab-28ea7634bb2d"))
 (pin "3"(uuid "4a54162c-2fba-5900-88c6-eb2039cd9f7d"))

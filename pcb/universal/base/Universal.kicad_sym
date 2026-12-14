@@ -140,12 +140,15 @@
 (pin passive line(at 16.51 5.08 180)(length 3.81)(name "B9" (effects(font(size 1 1))))(number "B9" (effects(font(size 0.9 0.9)))))
 (pin passive line(at 16.51 7.62 180)(length 3.81)(name "B12" (effects(font(size 1 1))))(number "B12" (effects(font(size 0.9 0.9)))))
 (pin passive line(at 16.51 10.16 180)(length 3.81)(name "SH" (effects(font(size 1 1))))(number "SH" (effects(font(size 0.9 0.9)))))))
-(symbol "AP2112K_3_3" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "U" (at 0.0 10.16 0)(effects(font(size 1.05 1.05))))(property "Value" "AP2112K_3_3" (at 0.0 7.62 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Package_TO_SOT_SMD:SOT-23-5" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "AP2112K_3_3_0_1"(rectangle(start -12.7 5.08)(end 12.7 -5.08)(stroke(width 0.254)(type default))(fill(type background))))(symbol "AP2112K_3_3_1_1"
-(pin power_in line(at -16.51 2.54 0)(length 3.81)(name "VIN" (effects(font(size 1 1))))(number "1" (effects(font(size 0.9 0.9)))))
-(pin power_in line(at -16.51 0.0 0)(length 3.81)(name "GND" (effects(font(size 1 1))))(number "2" (effects(font(size 0.9 0.9)))))
-(pin input line(at -16.51 -2.54 0)(length 3.81)(name "EN" (effects(font(size 1 1))))(number "3" (effects(font(size 0.9 0.9)))))
-(pin bidirectional line(at 16.51 0.0 180)(length 3.81)(name "NC" (effects(font(size 1 1))))(number "4" (effects(font(size 0.9 0.9)))))
-(pin power_out line(at 16.51 2.54 180)(length 3.81)(name "OUT" (effects(font(size 1 1))))(number "5" (effects(font(size 0.9 0.9)))))))
+(symbol "LT1763CS8_3_3" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "U" (at 0.0 11.43 0)(effects(font(size 1.05 1.05))))(property "Value" "LT1763CS8_3_3" (at 0.0 8.89 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "LT1763CS8_3_3_0_1"(rectangle(start -12.7 6.35)(end 12.7 -6.35)(stroke(width 0.254)(type default))(fill(type background))))(symbol "LT1763CS8_3_3_1_1"
+(pin power_out line(at -16.51 3.81 0)(length 3.81)(name "OUT" (effects(font(size 1 1))))(number "1" (effects(font(size 0.9 0.9)))))
+(pin input line(at -16.51 1.27 0)(length 3.81)(name "SENSE" (effects(font(size 1 1))))(number "2" (effects(font(size 0.9 0.9)))))
+(pin power_in line(at -16.51 -1.27 0)(length 3.81)(name "GND" (effects(font(size 1 1))))(number "3" (effects(font(size 0.9 0.9)))))
+(pin passive line(at -16.51 -3.81 0)(length 3.81)(name "BYP" (effects(font(size 1 1))))(number "4" (effects(font(size 0.9 0.9)))))
+(pin input line(at 16.51 -3.81 180)(length 3.81)(name "EN" (effects(font(size 1 1))))(number "5" (effects(font(size 0.9 0.9)))))
+(pin power_in line(at 16.51 -1.27 180)(length 3.81)(name "GND" (effects(font(size 1 1))))(number "6" (effects(font(size 0.9 0.9)))))
+(pin power_in line(at 16.51 1.27 180)(length 3.81)(name "GND" (effects(font(size 1 1))))(number "7" (effects(font(size 0.9 0.9)))))
+(pin power_in line(at 16.51 3.81 180)(length 3.81)(name "VIN" (effects(font(size 1 1))))(number "8" (effects(font(size 0.9 0.9)))))))
 (symbol "Voltage" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "JP" (at 0.0 8.89 0)(effects(font(size 1.05 1.05))))(property "Value" "Voltage" (at 0.0 6.35 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "Voltage_0_1"(rectangle(start -12.7 3.81)(end 12.7 -3.81)(stroke(width 0.254)(type default))(fill(type background))))(symbol "Voltage_1_1"
 (pin passive line(at -16.51 1.27 0)(length 3.81)(name "1" (effects(font(size 1 1))))(number "1" (effects(font(size 0.9 0.9)))))
 (pin power_out line(at -16.51 -1.27 0)(length 3.81)(name "2" (effects(font(size 1 1))))(number "2" (effects(font(size 0.9 0.9)))))
@@ -158,7 +161,7 @@
 (pin passive line(at -16.51 -1.27 0)(length 3.81)(name "2" (effects(font(size 1 1))))(number "2" (effects(font(size 0.9 0.9)))))
 (pin passive line(at 16.51 -1.27 180)(length 3.81)(name "3" (effects(font(size 1 1))))(number "3" (effects(font(size 0.9 0.9)))))
 (pin passive line(at 16.51 1.27 180)(length 3.81)(name "4" (effects(font(size 1 1))))(number "4" (effects(font(size 0.9 0.9)))))))
-(symbol "SN74LVC8T245PW" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "U" (at 0.0 21.59 0)(effects(font(size 1.05 1.05))))(property "Value" "SN74LVC8T245PW" (at 0.0 19.05 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Package_SO:TSSOP-24_4.4x7.8mm_P0.65mm" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "SN74LVC8T245PW_0_1"(rectangle(start -12.7 16.51)(end 12.7 -16.51)(stroke(width 0.254)(type default))(fill(type background))))(symbol "SN74LVC8T245PW_1_1"
+(symbol "SN74LVC8T245DW" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "U" (at 0.0 21.59 0)(effects(font(size 1.05 1.05))))(property "Value" "SN74LVC8T245DW" (at 0.0 19.05 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Package_SO:SOIC-24W_7.5x15.4mm_P1.27mm" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "SN74LVC8T245DW_0_1"(rectangle(start -12.7 16.51)(end 12.7 -16.51)(stroke(width 0.254)(type default))(fill(type background))))(symbol "SN74LVC8T245DW_1_1"
 (pin power_in line(at -16.51 13.97 0)(length 3.81)(name "VCCA" (effects(font(size 1 1))))(number "1" (effects(font(size 0.9 0.9)))))
 (pin input line(at -16.51 11.43 0)(length 3.81)(name "DIR" (effects(font(size 1 1))))(number "2" (effects(font(size 0.9 0.9)))))
 (pin bidirectional line(at -16.51 8.89 0)(length 3.81)(name "A1" (effects(font(size 1 1))))(number "3" (effects(font(size 0.9 0.9)))))
@@ -183,7 +186,7 @@
 (pin input line(at 16.51 8.89 180)(length 3.81)(name "OE_N" (effects(font(size 1 1))))(number "22" (effects(font(size 0.9 0.9)))))
 (pin power_in line(at 16.51 11.43 180)(length 3.81)(name "VCCB" (effects(font(size 1 1))))(number "23" (effects(font(size 0.9 0.9)))))
 (pin power_in line(at 16.51 13.97 180)(length 3.81)(name "VCCB" (effects(font(size 1 1))))(number "24" (effects(font(size 0.9 0.9)))))))
-(symbol "SN74LVC8T245PW_Drive" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "U" (at 0.0 21.59 0)(effects(font(size 1.05 1.05))))(property "Value" "SN74LVC8T245PW_Drive" (at 0.0 19.05 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Package_SO:TSSOP-24_4.4x7.8mm_P0.65mm" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "SN74LVC8T245PW_Drive_0_1"(rectangle(start -12.7 16.51)(end 12.7 -16.51)(stroke(width 0.254)(type default))(fill(type background))))(symbol "SN74LVC8T245PW_Drive_1_1"
+(symbol "SN74LVC8T245DW_Drive" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "U" (at 0.0 21.59 0)(effects(font(size 1.05 1.05))))(property "Value" "SN74LVC8T245DW_Drive" (at 0.0 19.05 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Package_SO:SOIC-24W_7.5x15.4mm_P1.27mm" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "SN74LVC8T245DW_Drive_0_1"(rectangle(start -12.7 16.51)(end 12.7 -16.51)(stroke(width 0.254)(type default))(fill(type background))))(symbol "SN74LVC8T245DW_Drive_1_1"
 (pin power_in line(at -16.51 13.97 0)(length 3.81)(name "VCCA" (effects(font(size 1 1))))(number "1" (effects(font(size 0.9 0.9)))))
 (pin input line(at -16.51 11.43 0)(length 3.81)(name "DIR" (effects(font(size 1 1))))(number "2" (effects(font(size 0.9 0.9)))))
 (pin input line(at -16.51 8.89 0)(length 3.81)(name "A1" (effects(font(size 1 1))))(number "3" (effects(font(size 0.9 0.9)))))
@@ -208,8 +211,19 @@
 (pin input line(at 16.51 8.89 180)(length 3.81)(name "OE_N" (effects(font(size 1 1))))(number "22" (effects(font(size 0.9 0.9)))))
 (pin power_in line(at 16.51 11.43 180)(length 3.81)(name "VCCB" (effects(font(size 1 1))))(number "23" (effects(font(size 0.9 0.9)))))
 (pin power_in line(at 16.51 13.97 180)(length 3.81)(name "VCCB" (effects(font(size 1 1))))(number "24" (effects(font(size 0.9 0.9)))))))
-(symbol "BSS138" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "Q" (at 0.0 8.89 0)(effects(font(size 1.05 1.05))))(property "Value" "BSS138" (at 0.0 6.35 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Package_TO_SOT_SMD:SOT-23" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "BSS138_0_1"(rectangle(start -12.7 3.81)(end 12.7 -3.81)(stroke(width 0.254)(type default))(fill(type background))))(symbol "BSS138_1_1"
-(pin passive line(at -16.51 1.27 0)(length 3.81)(name "G" (effects(font(size 1 1))))(number "1" (effects(font(size 0.9 0.9)))))
-(pin passive line(at -16.51 -1.27 0)(length 3.81)(name "S" (effects(font(size 1 1))))(number "2" (effects(font(size 0.9 0.9)))))
-(pin passive line(at 16.51 1.27 180)(length 3.81)(name "D" (effects(font(size 1 1))))(number "3" (effects(font(size 0.9 0.9)))))))
+(symbol "SN74LVC06AD" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "U" (at 0.0 15.24 0)(effects(font(size 1.05 1.05))))(property "Value" "SN74LVC06AD" (at 0.0 12.7 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "SN74LVC06AD_0_1"(rectangle(start -12.7 10.16)(end 12.7 -10.16)(stroke(width 0.254)(type default))(fill(type background))))(symbol "SN74LVC06AD_1_1"
+(pin input line(at -16.51 7.62 0)(length 3.81)(name "1A" (effects(font(size 1 1))))(number "1" (effects(font(size 0.9 0.9)))))
+(pin open_collector line(at -16.51 5.08 0)(length 3.81)(name "1Y" (effects(font(size 1 1))))(number "2" (effects(font(size 0.9 0.9)))))
+(pin input line(at -16.51 2.54 0)(length 3.81)(name "2A" (effects(font(size 1 1))))(number "3" (effects(font(size 0.9 0.9)))))
+(pin open_collector line(at -16.51 0.0 0)(length 3.81)(name "2Y" (effects(font(size 1 1))))(number "4" (effects(font(size 0.9 0.9)))))
+(pin input line(at -16.51 -2.54 0)(length 3.81)(name "3A" (effects(font(size 1 1))))(number "5" (effects(font(size 0.9 0.9)))))
+(pin open_collector line(at -16.51 -5.08 0)(length 3.81)(name "3Y" (effects(font(size 1 1))))(number "6" (effects(font(size 0.9 0.9)))))
+(pin power_in line(at -16.51 -7.62 0)(length 3.81)(name "GND" (effects(font(size 1 1))))(number "7" (effects(font(size 0.9 0.9)))))
+(pin open_collector line(at 16.51 -7.62 180)(length 3.81)(name "4Y" (effects(font(size 1 1))))(number "8" (effects(font(size 0.9 0.9)))))
+(pin input line(at 16.51 -5.08 180)(length 3.81)(name "4A" (effects(font(size 1 1))))(number "9" (effects(font(size 0.9 0.9)))))
+(pin open_collector line(at 16.51 -2.54 180)(length 3.81)(name "5Y" (effects(font(size 1 1))))(number "10" (effects(font(size 0.9 0.9)))))
+(pin input line(at 16.51 0.0 180)(length 3.81)(name "5A" (effects(font(size 1 1))))(number "11" (effects(font(size 0.9 0.9)))))
+(pin open_collector line(at 16.51 2.54 180)(length 3.81)(name "6Y" (effects(font(size 1 1))))(number "12" (effects(font(size 0.9 0.9)))))
+(pin input line(at 16.51 5.08 180)(length 3.81)(name "6A" (effects(font(size 1 1))))(number "13" (effects(font(size 0.9 0.9)))))
+(pin power_in line(at 16.51 7.62 180)(length 3.81)(name "VCC" (effects(font(size 1 1))))(number "14" (effects(font(size 0.9 0.9)))))))
 )

@@ -46,12 +46,14 @@ module base() {
     color(body) {
         translate([47.5,-24.5,0]) cube([7,7,0.9]);
         translate([38.35,-13.65,0]) cube([5.3,5.3,2]);
-        for(x=[14,36,58,80]) translate([x-3.9,-51.2,0]) cube([7.8,4.4,1.2]);
+        for(x=[14,36,58,80]) translate([x-7.7,-54.75,0]) cube([15.4,7.5,2.65]);
+        translate([64.05,-10.45,0]) cube([3.9,4.9,1.75]);
+        translate([90.05,-40.35,0]) cube([3.9,8.7,1.75]);
     }
 }
 
 module upright() {
-    plate(80,38,[6,74],[8,26]);
+    plate(80,30,[6,74],[8,26]);
     color(body) translate([14.6,-24.7-socket_to_first_row,0]) cube([50.8,8.51,5.08]);
     for(i=[0:19],j=[0:1]) {
         x=15.87+2.54*i;
@@ -62,16 +64,12 @@ module upright() {
             translate([x-0.3,-28.76,z-0.3]) cube([0.6,28.76+y,0.6]);
         }
     }
-    // Approximate GBA SP slot from the existing 32u4 render geometry.
-    color(body) {
-        translate([11.5,-20.2,0]) cube([57,16.5,0.8]);
-        translate([11.5,-20.2,0]) cube([57,5.2,4.5]);
-        translate([11.5,-15,3.25]) cube([57,7.4,1.05]);
-        for(x=[11.5,66.9]) translate([x,-15,0]) cube([1.6,11.3,4.3]);
-    }
-    for(i=[0:31]) color(gold) {
-        translate([16.4+1.5*i,-23.2,0]) cube([0.7,3,0.25]);
-        translate([16.4+1.5*i,-15,0.8]) cube([0.7,7.4,0.65]);
+    // Same geometry as the STEP model on J2.
+    translate([40,-12,0]) rotate([0,0,180]) {
+        color(body) import("models/Moulding.stl");
+        color(metal) import("models/Clips.stl");
+        color(metal) import("models/Solder_tails.stl");
+        color(gold) import("models/Contact_springs.stl");
     }
 }
 base();

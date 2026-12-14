@@ -49,4 +49,5 @@
 (pad "" np_thru_hole circle (at 13 -2) (size 2.2 2.2) (drill 2.2) (layers "*.Cu" "*.Mask"))
 (pad "" connect rect (at -13 9.4) (size 5 4) (layers "F.Cu" "F.Mask"))
 (pad "" connect rect (at 13 9.4) (size 5 4) (layers "F.Cu" "F.Mask"))
+(model "${KIPRJMOD}/../models/GBA-SP.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
 )
