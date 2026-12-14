@@ -58,7 +58,8 @@ They talk to the reader over the USB serial protocol described in the
 
 The [Universal hardware prototype](pcb/universal/README.md) pairs an RP2040
 base with a removable upright cartridge slot for GB, GBC and GBA cartridges.
-It requires new firmware. The released ATmega32U4 reader is documented below.
+[USB bench firmware](firmware/universal/) controls cartridge voltage on Rev D.
+Cartridge reading still requires RP2040 firmware. The released ATmega32U4 reader is documented below.
 
 ## PCB
 

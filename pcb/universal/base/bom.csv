@@ -16,9 +16,13 @@ R6,5k1,Resistor_SMD:R_0805_2012Metric
 U3,LT1763CS8-3.3,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm
 C2,4u7,Capacitor_SMD:C_0805_2012Metric
 C3,10u,Capacitor_SMD:C_0805_2012Metric
-J4,Shell sensor,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical
+U10,SN74HC139D,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm
+U11,SN74HCS74D,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm
+C29,100n,Capacitor_SMD:C_0805_2012Metric
+C30,100n,Capacitor_SMD:C_0805_2012Metric
+C31,100n,Capacitor_SMD:C_0805_2012Metric
 U9,LTC1470CS8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm
-R16,470,Resistor_SMD:R_0805_2012Metric
+R16,10k,Resistor_SMD:R_0805_2012Metric
 R17,2k2,Resistor_SMD:R_0805_2012Metric
 R18,2k2,Resistor_SMD:R_0805_2012Metric
 R19,1k,Resistor_SMD:R_0805_2012Metric

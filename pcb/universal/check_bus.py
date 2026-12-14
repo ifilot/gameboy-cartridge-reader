@@ -38,24 +38,28 @@ def net(board, ref, pin):
     return board[ref][1][str(pin)][0]
 
 
-def check_sensor(base):
-    """Match the LTC1470 pinout and its active-high truth table to the harness."""
-    assert 'JP1' not in base
-    assert [net(base, 'J4', i) for i in (1, 2, 3)] == ['EN_3V', 'SENSOR_COM', 'EN_5V']
-    assert [net(base, 'U9', i) for i in range(1, 9)] == [
-        'CART', 'V5', 'EN_3V', 'EN_5V', 'GND', 'V33', 'V33', 'CART'
-    ]
-    for ref, ends in [('R16', ('V5', 'SENSOR_COM')), ('R17', ('GND', 'EN_3V')),
-                      ('R18', ('GND', 'EN_5V')), ('R19', ('CART', 'GND'))]:
-        assert {net(base, ref, i) for i in (1, 2)} == set(ends)
-
-    # Dry contacts connect J4.2 to the indicated returns. The open inputs
-    # are pulled low. Equal enables disconnect both power paths.
-    for returns, expected in [((), None), ((1,), 'V33'), ((3,), 'V5'), ((1, 3), None)]:
-        high = {net(base, 'J4', i) for i in returns}
-        en1, en0 = (net(base, 'U9', pin) in high for pin in (3, 4))
-        supply = None if en0 == en1 else net(base, 'U9', 2 if en0 else 6)
-        assert supply == expected, returns
+def check_power(base):
+    """Match the decoder, latch and supply pins to their data sheets."""
+    assert 'J4' not in base and 'JP1' not in base
+    for ref, pins in {
+        'U10': 'GND MODE0 MODE1 - AD_OUT D_OUT LOAD_N GND - - - LOAD LOAD_N GND GND V33',
+        'U11': 'RUN M_AD0 LOAD V33 EN_3V - GND - EN_5V V33 LOAD M_AD1 RUN V33',
+        'U9': 'CART V5 EN_3V EN_5V GND V33 V33 CART',
+    }.items():
+        for pin, expected in enumerate(pins.split(), 1):
+            actual = net(base, ref, pin)
+            if expected == '-':
+                assert actual.startswith('unconnected-'), (ref, pin)
+            else:
+                assert actual == expected, (ref, pin, actual)
+    for ref, ends in {
+        'R12': 'MODE0 GND', 'R13': 'MODE1 GND', 'R16': 'V33 RUN',
+        'R17': 'GND EN_3V', 'R18': 'GND EN_5V', 'R19': 'CART GND',
+        'C29': 'V33 GND', 'C30': 'V33 GND', 'C31': 'RUN GND',
+    }.items():
+        assert {net(base, ref, i) for i in (1, 2)} == set(ends.split()), ref
+    for pin, pad in [(2, 2), (12, 3)]:
+        assert net(base, 'U11', pin) == net(base, 'U1', pad)
 
 
 def check():
@@ -104,12 +108,12 @@ def check():
     for chip in ('U4', 'U5', 'U6', 'U7'):
         assert [net(base, chip, p) for p in (1, 22, 23, 24)] == ['V33', 'GND', 'CART', 'CART']
         assert net(base, chip, 2) == dict(U4='AD_OUT', U5='AD_OUT', U6='D_OUT', U7='V33')[chip]
-    assert [net(base, 'U1', i) for i in (40, 41)] == ['AD_OUT', 'D_OUT']
+    assert [net(base, 'U1', i) for i in (40, 41)] == ['MODE0', 'MODE1']
     for ref, x, signal in [('SW1', 29, 'BOOT'), ('SW2', 73, 'RUN')]:
         assert base[ref][0] == f'{x - 3.25} 62.75'
         assert [net(base, ref, pin) for pin in (1, 2)] == [signal, 'GND']
-    check_sensor(base)
-    print('0805 footprints, front buttons, sensor wiring, J1 geometry, 40 contacts, cartridge pinout, translators and GPIO mapping passed.')
+    check_power(base)
+    print('0805 footprints, front buttons, power control, J1 geometry, 40 contacts, cartridge pinout, translators and GPIO mapping passed.')
 
 
 if __name__ == '__main__':

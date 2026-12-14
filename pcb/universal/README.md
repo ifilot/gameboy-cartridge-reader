@@ -1,8 +1,9 @@
-# Universal · Base Rev C and slot Rev B
+# Universal · Base Rev D and slot Rev B
 
 USB-C top-loading reader for GB, GBC and GBA cartridges. This is a routed
 hardware prototype. It has not been built or electrically tested. The 32U4
-firmware cannot run on it. RP2040 firmware and host integration are separate work.
+firmware cannot run on it. The [RP2040 bench firmware](../../firmware/universal/) tests power selection only.
+Cartridge access and host integration remain separate work.
 
 [Base KiCad project](base/universal-base.kicad_pro) · [Base BOM](base/bom.csv) ·
 [Slot KiCad project](slot/universal-slot.kicad_pro) · [Slot BOM](slot/bom.csv) ·
@@ -54,8 +55,8 @@ Each hole pattern measures 6.5 × 4.5 mm with four 1.1 mm drills. Allow room
 for the switch leads below the base. Check actuator diameter and travel on
 the purchased switches before sizing the two enclosure plungers.
 
-The cartridge power LED is at (25, 7), SWD at (82.54, 24) and J4 at (15.5, 9).
-Reserve space for the sensor plug and cable bend, the USB plug and clearance underneath
+The cartridge power LED is at (25, 7) and SWD at (82.54, 24).
+Reserve space for the USB plug and clearance underneath
 for all header tails. The SWD pins run left to right as SWCLK, GND, SWDIO.
 
 The nominal insertion plane passes through **(51, 36)**, the center of the
@@ -90,69 +91,71 @@ Set `explode=0` for the seated model or use a positive value to separate it.
 | U4–U7 | [SN74LVC8T245DW](https://www.ti.com/product/SN74LVC8T245) | Wide SOIC-24 |
 | U8 | [SN74LVC06AD](https://www.ti.com/product/SN74LVC06A) | SOIC-14 |
 | U9 | [LTC1470CS8](https://www.analog.com/en/products/ltc1470.html) | SOIC-8, 3.9 mm body |
+| U10 | [SN74HC139D](https://www.ti.com/lit/ds/symlink/sn74hc139.pdf) | SOIC-16, 3.9 mm body |
+| U11 | [SN74HCS74D](https://www.ti.com/lit/ds/symlink/sn74hcs74.pdf) | SOIC-14, 3.9 mm body |
 
-All 30 capacitors, 19 resistors and the power LED across the two boards use
+All 33 capacitors, 19 resistors and the power LED across the two boards use
 **0805 (2012 metric)** footprints. The crystal load capacitors C4 and C5
 remain 15 pF C0G. Fit the LED cathode to pad 1 (GND).
 
-The RP2040 requires QFN. All eight support ICs use 1.27 mm lead pitch.
+The RP2040 requires QFN. All ten support ICs use 1.27 mm lead pitch.
 U3 uses local feedback on SENSE. BYP is open. C3 is a 10 µF 0805 ceramic.
 Choose a part that retains at least 3.3 µF at 3.3 V across temperature and
 tolerance. Budget the shared 3.3 V rail for the regulator's 500 mA limit and
 check dissipation at the actual load. U8 uses one open-drain inverter for the
 shared RESET / CS2 line. Its other five inputs are grounded.
 
-## Automatic cartridge voltage
+## Software-controlled cartridge power
 
-Base revisions B and C use a **three-wire enclosure harness** for voltage selection.
-U9 selects power for J1 pins 1 and 2, cartridge pin 1 and the B sides of U4–U7.
-The RP2040 side stays at 3.3 V. No GPIO or firmware command selects the voltage.
-The LED indicates cartridge power only. The reader cannot identify the shell
-in software or verify that the enclosure switches selected the right voltage.
+Rev D retains the GBA SP connector and replaces J4 and both enclosure
+switches with U10 and U11 on the base. No sensor cutouts are required.
+Earlier base boards used this [wiring](rev-c/sensor.svg) and
+[lever placement](rev-c/sensor-placement.svg). They cannot run the Rev D
+power sequence.
 
-![Wiring of the two normally unactuated contacts](sensor.svg)
+**Select the cartridge type manually. Applying 5 V to a GBA cartridge can
+damage it.** There is no presence detection, voltage feedback or mechanical
+interlock. Never infer GB/GBC from a failed read. Turn power off and allow
+CART to discharge before inserting or removing a cartridge.
 
-Use a mating JST XHP-3 housing and three XH contacts appropriate to the wire
-gauge. J4 is 2.50 mm pitch. The inter-board header remains 2.54 mm. Two
-[Omron D2F-01FL](https://omronfs.omron.com/en_US/ecb/products/pdf/en-d2f.pdf)
-low-force, low-current lever switches are candidate enclosure parts. Use dry
-contacts only. These external parts are separate from the board BOM.
+U10 decodes GP29 and GP28. Its second half inverts LOAD_N. U11 captures
+GP0 and GP1 on the rising edge of LOAD and holds the selection while the
+bus is in use. U9 powers J1 pins 1 and 2, cartridge pin 1 and the B sides of
+U4–U7. D1 indicates power only. The RP2040 side stays at 3.3 V.
 
-| J4 pin | Wire to |
-|---|---|
-| 1, EN_3V | S2 normally closed, for the shorter GBA shell |
-| 2, SENSOR_COM | S1 common. Connect S1 normally open to S2 common |
-| 3, EN_5V | S2 normally open, for tall GB/GBC shells only |
+| GP29 GP28 | AD direction | D direction | Action |
+|---|---|---|---|
+| 00 | Drive | Drive | Idle or write |
+| 01 | Receive | Drive | GBA ROM read |
+| 10 | Drive | Receive | GB/GBC or save data read |
+| 11 | Drive | Drive | Latch power on entry |
 
-S1 senses full insertion at the bottom of the guide. S2 senses the taller
-shell. Locate S2 above the **highest fully seated GBA shell** and below the
-top of the shortest seated GB/GBC shell, against a solid area of the shell.
-Allow for lever travel, shell tilt, guide clearance and printing tolerances.
-A GBA shell may pass S2 on the way down. Ensure S2 has returned to NC
-before S1 can close. On withdrawal, S1 must open before S2 can change.
-Use a mechanical stop to prevent switch overtravel. Verify the geometry
-against real shells. Unusual shells and adapters need individual qualification.
-
-| State | U9 EN1, EN0 | CART |
+| GP0 GP1 at LOAD | U9 EN1 EN0 | CART |
 |---|---|---|
-| Unplugged harness or S1 open | 0, 0 | Off |
-| S1 closed, S2 released | 1, 0 | 3.3 V |
-| S1 closed, S2 pressed | 0, 1 | USB VBUS, nominally 5 V |
-| Both returns driven | 1, 1 | Off |
+| 00 | 00 | Off |
+| 10 | 10 | GBA, 3.3 V |
+| 01 | 01 | GB/GBC, nominal 5 V from USB |
+| 11 | 11 | Off, reserved |
 
-R16 limits current in the feed. R17 and R18 pull the returns low. A single
-closed path draws about 1.9 mA at 5 V. R19 discharges CART when U9 disconnects
-it. Off means high impedance at U9. Stored charge takes time to dissipate.
-A stuck S2, reversed returns or a misplaced lever **can apply 5 V to a GBA
-cartridge**. The electrical checks cannot validate the mechanics.
+Keep strobes inactive and GP16–23 as inputs for the power sequence.
+Set GP0 and GP1, then step GP29 GP28 through **00 → 10 → 11 → 10 → 00**
+with settling time at each step. During normal transfers always pass through
+00 between receive modes. A direct 01 ↔ 10 transition could briefly decode
+11 and latch arbitrary data as a voltage request.
+
+R12 and R13 bias the mode pins low. RUN low asynchronously clears U11.
+R16 and C31 delay RUN on cold start. R17 and R18 pull enables low and
+R19 discharges CART. An internal RP2040 reset or a software hang can
+leave the external latch powered. Press RUN to clear it. Check slow
+supply ramps, brownouts and rapid reconnection on a prototype.
 
 Follow the [LTC1470 data sheet, pages 4 and 7](https://www.analog.com/media/en/technical-documentation/data-sheets/14701fa.pdf).
 Check for 4.75–5.25 V at U9 pin 2 under load. Keep the bus idle during
-insertion and removal. Release S1 and allow CART to discharge before
+insertion and removal. Command OFF and allow CART to discharge before
 disconnecting USB. U9 requires both enables inactive at least 100 µs before
 5VIN is removed. An unexpected USB disconnect can violate that timing.
 The design has no hold-up circuit or hot-swap firmware. Disconnect USB
-before mating the two boards or changing the harness.
+before mating the two boards.
 
 ## Interface
 
@@ -169,10 +172,9 @@ returns between bus groups.
 | 27–30, 32–35 | D0–7 | 22–29 | GP16–23 via U6 |
 | 37 | CS2_N / RESET | 30 | GP27 high pulls low via U8 |
 
-U4–U6 are always enabled when powered. GP28 controls AD direction and GP29
-controls D direction. High drives toward the cartridge. Pull-ups default both
-directions to output and hold WR_N, RD_N and CS_N inactive. GP27 defaults low.
-Keep strobes inactive while initializing the bus. Release GPIO outputs before
+U4–U6 are always enabled when powered. Use the U10 truth table above.
+Keep WR_N, RD_N and CS_N inactive during initialization. GP27 defaults low.
+Release GPIO outputs before
 switching a translator to receive. Deassert RD_N and allow the cartridge to
 release the bus before switching back to drive. Check the open-drain CS2_N
 rise time before setting save-memory timings.
@@ -192,14 +194,12 @@ interface are outside this design's scope.
 2. With no cartridge, confirm continuity and isolation, then power the base
    from a current-limited source. Check 3.3 V and the RP2040 core rail. Verify
    USB boot with BOOT held during reset.
-3. Connect the upright and harness with USB unplugged. Use empty shells or
-   nonconductive gauges with no cartridge electronics. Power the base and
-   measure pin 1 relative to pin 32 at the slot for every state in the table.
-   Check the no-harness case too. Stop if the results differ.
-4. Scope CART and both enable inputs through slow and fast insertion,
-   withdrawal, contact bounce and tilted insertion. Reject any 5 V pulse
-   with a GBA gauge. Check discharge between cartridges and the shutdown
-   sequence. Validate translator signals during power transitions.
+3. Connect the upright with USB unplugged. Use the bench firmware with an
+   empty slot. Measure pin 1 relative to pin 32 at startup, in both voltage
+   modes, after OFF, on timeout and while holding RUN. Stop on any mismatch.
+4. Scope CART and U9 enables at startup, USB removal, reset and bus direction
+   changes. Reject any unintended 5 V pulse. Verify discharge within the
+   firmware delay with the actual load. Check translator signals during ramps.
 5. Before using a valuable cartridge, verify bus turnaround and voltage levels
    on a test fixture. Compare repeated read-only dumps against known data.
 

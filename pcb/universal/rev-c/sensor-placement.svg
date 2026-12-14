@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1170" height="565" viewBox="0 0 1170 565" role="img">
+<title>Cartridge sensor positions, front cutaway</title>
+<style>text{font-family:DejaVu Sans,sans-serif;fill:#183343;font-size:17px}.title{font-weight:bold;font-size:21px}.small{font-size:15px}.bold{font-weight:bold}.white{fill:white;font-weight:bold}.hint{fill:#4a6472;font-size:15px}</style>
+<rect width="1170" height="565" fill="#eff3f5"/>
+<text x="24" y="34" class="title">Cartridge guide</text><text x="1144" y="34" class="hint" text-anchor="end">Front cutaway  /  Lever travel exaggerated  /  Not to scale</text>
+<g transform="translate(17,0)">
+ <rect y="53" width="371" height="495" rx="14" fill="white"/>
+ <text x="185" text-anchor="middle" y="88" class="title">GBA passing S2</text>
+ <path d="M37 110V409H251V110" fill="none" stroke="#d4dee3" stroke-width="12"/>
+ <rect x="49" y="115" width="190" height="144" rx="7" fill="#aebbc4" stroke="#667b88" stroke-width="2"/>
+ <rect x="66" y="140" width="156" height="95" rx="6" fill="#38536b"/>
+ <text x="144" y="193" text-anchor="middle" class="white">GBA</text>
+ <rect x="71" y="376" width="148" height="36" rx="3" fill="#203747"/>
+ <text x="145" y="399" text-anchor="middle" class="white small">Slot</text>
+<path d="M144 278V348M130 332L144 348L158 332" stroke="#537285" stroke-width="5" fill="none" stroke-linecap="round"/>
+<g transform="translate(255,172)"><rect x="-12" y="42" width="14" height="11" fill="#007766"/><path d="M-5 5L-14 58l4 4" stroke="#007766" stroke-width="5" fill="none" stroke-linecap="round"/>
+<rect width="32" height="62" rx="4" fill="#263744"/><circle cx="16" cy="11" r="4" fill="#cfdae2"/><circle cx="16" cy="51" r="4" fill="#cfdae2"/><path d="M32 6h9M32 30h9M32 55h9" stroke="#ad8b55" stroke-width="4"/></g>
+  <text x="303" y="148" text-anchor="middle" class="bold">S2</text>
+  <text x="303" y="167" text-anchor="middle" class="small" style="fill:#007766">pressed</text>
+<g transform="translate(290,404) rotate(90)"><rect x="-12" y="42" width="14" height="11" fill="#6c8191"/><path d="M-5 5L-26 63l4 4" stroke="#6c8191" stroke-width="5" fill="none" stroke-linecap="round"/>
+<rect width="32" height="62" rx="4" fill="#263744"/><circle cx="16" cy="11" r="4" fill="#cfdae2"/><circle cx="16" cy="51" r="4" fill="#cfdae2"/><path d="M32 6h9M32 30h9M32 55h9" stroke="#ad8b55" stroke-width="4"/></g>
+  <text x="298" y="363" text-anchor="middle" class="bold">S1</text>
+  <text x="298" y="382" text-anchor="middle" class="small" style="fill:#6c8191">released</text>
+<rect x="59" y="471" width="253" height="52" rx="26" fill="#50647b"/><text x="185" y="505" text-anchor="middle" class="white title">Power off</text></g>
+<g transform="translate(399,0)">
+ <rect y="53" width="371" height="495" rx="14" fill="white"/>
+ <text x="185" text-anchor="middle" y="88" class="title">GBA seated</text>
+ <path d="M37 110V409H251V110" fill="none" stroke="#d4dee3" stroke-width="12"/>
+ <rect x="49" y="251" width="190" height="144" rx="7" fill="#aebbc4" stroke="#667b88" stroke-width="2"/>
+ <rect x="66" y="276" width="156" height="95" rx="6" fill="#38536b"/>
+ <text x="144" y="329" text-anchor="middle" class="white">GBA</text>
+ <rect x="71" y="376" width="148" height="36" rx="3" fill="#203747"/>
+ <text x="145" y="399" text-anchor="middle" class="white small">Slot</text>
+<g transform="translate(255,172)"><rect x="-12" y="42" width="14" height="11" fill="#6c8191"/><path d="M-5 5L-34 58l4 4" stroke="#6c8191" stroke-width="5" fill="none" stroke-linecap="round"/>
+<rect width="32" height="62" rx="4" fill="#263744"/><circle cx="16" cy="11" r="4" fill="#cfdae2"/><circle cx="16" cy="51" r="4" fill="#cfdae2"/><path d="M32 6h9M32 30h9M32 55h9" stroke="#ad8b55" stroke-width="4"/></g>
+  <text x="303" y="148" text-anchor="middle" class="bold">S2</text>
+  <text x="303" y="167" text-anchor="middle" class="small" style="fill:#6c8191">released</text>
+<g transform="translate(290,404) rotate(90)"><rect x="-12" y="42" width="14" height="11" fill="#007766"/><path d="M-5 5L-8 63l4 4" stroke="#007766" stroke-width="5" fill="none" stroke-linecap="round"/>
+<rect width="32" height="62" rx="4" fill="#263744"/><circle cx="16" cy="11" r="4" fill="#cfdae2"/><circle cx="16" cy="51" r="4" fill="#cfdae2"/><path d="M32 6h9M32 30h9M32 55h9" stroke="#ad8b55" stroke-width="4"/></g>
+  <text x="298" y="363" text-anchor="middle" class="bold">S1</text>
+  <text x="298" y="382" text-anchor="middle" class="small" style="fill:#007766">pressed</text>
+<rect x="59" y="471" width="253" height="52" rx="26" fill="#007766"/><text x="185" y="505" text-anchor="middle" class="white title">3.3 V</text></g>
+<g transform="translate(781,0)">
+ <rect y="53" width="371" height="495" rx="14" fill="white"/>
+ <text x="185" text-anchor="middle" y="88" class="title">GB / GBC seated</text>
+ <path d="M37 110V409H251V110" fill="none" stroke="#d4dee3" stroke-width="12"/>
+ <rect x="49" y="114" width="190" height="281" rx="7" fill="#aebbc4" stroke="#667b88" stroke-width="2"/>
+ <rect x="66" y="139" width="156" height="232" rx="6" fill="#38536b"/>
+ <text x="144" y="260" text-anchor="middle" class="white">GB / GBC</text>
+ <rect x="71" y="376" width="148" height="36" rx="3" fill="#203747"/>
+ <text x="145" y="399" text-anchor="middle" class="white small">Slot</text>
+<g transform="translate(255,172)"><rect x="-12" y="42" width="14" height="11" fill="#007766"/><path d="M-5 5L-14 58l4 4" stroke="#007766" stroke-width="5" fill="none" stroke-linecap="round"/>
+<rect width="32" height="62" rx="4" fill="#263744"/><circle cx="16" cy="11" r="4" fill="#cfdae2"/><circle cx="16" cy="51" r="4" fill="#cfdae2"/><path d="M32 6h9M32 30h9M32 55h9" stroke="#ad8b55" stroke-width="4"/></g>
+  <text x="303" y="148" text-anchor="middle" class="bold">S2</text>
+  <text x="303" y="167" text-anchor="middle" class="small" style="fill:#007766">pressed</text>
+<g transform="translate(290,404) rotate(90)"><rect x="-12" y="42" width="14" height="11" fill="#007766"/><path d="M-5 5L-8 63l4 4" stroke="#007766" stroke-width="5" fill="none" stroke-linecap="round"/>
+<rect width="32" height="62" rx="4" fill="#263744"/><circle cx="16" cy="11" r="4" fill="#cfdae2"/><circle cx="16" cy="51" r="4" fill="#cfdae2"/><path d="M32 6h9M32 30h9M32 55h9" stroke="#ad8b55" stroke-width="4"/></g>
+  <text x="298" y="363" text-anchor="middle" class="bold">S1</text>
+  <text x="298" y="382" text-anchor="middle" class="small" style="fill:#007766">pressed</text>
+<rect x="59" y="471" width="253" height="52" rx="26" fill="#995023"/><text x="185" y="505" text-anchor="middle" class="white title">5 V</text></g>
+</svg>
