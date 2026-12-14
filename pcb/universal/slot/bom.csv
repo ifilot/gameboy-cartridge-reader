@@ -1,5 +1,5 @@
 Reference,Value,Footprint
 J1,Female 2x20 RA,Universal:Socket_2x20_RA_Overhang
 J2,GBA SP,Universal:GBA
-C1,100n,Capacitor_SMD:C_0603_1608Metric
-C2,4u7,Capacitor_SMD:C_0603_1608Metric
+C1,100n,Capacitor_SMD:C_0805_2012Metric
+C2,4u7,Capacitor_SMD:C_0805_2012Metric

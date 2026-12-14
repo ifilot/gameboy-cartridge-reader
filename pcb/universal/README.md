@@ -1,4 +1,4 @@
-# Universal · Base Rev B and slot Rev A
+# Universal · Base Rev C and slot Rev B
 
 USB-C top-loading reader for GB, GBC and GBA cartridges. This is a routed
 hardware prototype. It has not been built or electrically tested. The 32U4
@@ -47,8 +47,14 @@ the base or down the upright. Both boards are nominally 1.6 mm thick.
 | J1 pad 2 | (26.87, 35.245) | (15.87, 27.24) |
 | J2 | Rear USB-C centered at X 52 | GBA SP footprint centered at (40, 12) |
 
-The base has BOOT at (29, 17), RUN at (78, 17), a cartridge power LED at
-(25, 7), SWD at (82.54, 24) and J4 centered at (15.5, 9).
+BOOT (SW1, left) and RUN (SW2, right) are top-actuated, normally open
+**6 × 6 mm through-hole tactile switches, 5 mm tall**. Their nominal centers
+are **(29, 65)** and **(73, 65)**, 44 mm apart and 7 mm from the front edge.
+Each hole pattern measures 6.5 × 4.5 mm with four 1.1 mm drills. Allow room
+for the switch leads below the base. Check actuator diameter and travel on
+the purchased switches before sizing the two enclosure plungers.
+
+The cartridge power LED is at (25, 7), SWD at (82.54, 24) and J4 at (15.5, 9).
 Reserve space for the sensor plug and cable bend, the USB plug and clearance underneath
 for all header tails. The SWD pins run left to right as SWCLK, GND, SWDIO.
 
@@ -85,6 +91,10 @@ Set `explode=0` for the seated model or use a positive value to separate it.
 | U8 | [SN74LVC06AD](https://www.ti.com/product/SN74LVC06A) | SOIC-14 |
 | U9 | [LTC1470CS8](https://www.analog.com/en/products/ltc1470.html) | SOIC-8, 3.9 mm body |
 
+All 30 capacitors, 19 resistors and the power LED across the two boards use
+**0805 (2012 metric)** footprints. The crystal load capacitors C4 and C5
+remain 15 pF C0G. Fit the LED cathode to pad 1 (GND).
+
 The RP2040 requires QFN. All eight support ICs use 1.27 mm lead pitch.
 U3 uses local feedback on SENSE. BYP is open. C3 is a 10 µF 0805 ceramic.
 Choose a part that retains at least 3.3 µF at 3.3 V across temperature and
@@ -94,7 +104,7 @@ shared RESET / CS2 line. Its other five inputs are grounded.
 
 ## Automatic cartridge voltage
 
-Base Rev B replaces the Rev A jumper with a **three-wire enclosure harness**.
+Base revisions B and C use a **three-wire enclosure harness** for voltage selection.
 U9 selects power for J1 pins 1 and 2, cartridge pin 1 and the B sides of U4–U7.
 The RP2040 side stays at 3.3 V. No GPIO or firmware command selects the voltage.
 The LED indicates cartridge power only. The reader cannot identify the shell
@@ -175,9 +185,8 @@ interface are outside this design's scope.
 
 ## Prototype checks
 
-1. Confirm footprints and polarity against purchased parts. Use 0603 passives except C3,
-   15 pF C0G crystal capacitors and ceramic bypass capacitors rated for the rail
-   with DC bias margin. Use the specified 12 MHz crystal. Check the fabricator's
+1. Confirm footprints and polarity against purchased parts. Use ceramic bypass
+   capacitors rated for the rail with DC bias margin. Use the specified 12 MHz crystal. Check the fabricator's
    limits against 0.15 mm signal traces, 0.125 mm clearance and 0.50/0.25 mm vias.
    Review the USB pair against the chosen four-layer stackup.
 2. With no cartridge, confirm continuity and isolation, then power the base

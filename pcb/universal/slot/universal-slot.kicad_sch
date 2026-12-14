@@ -1,4 +1,4 @@
-(kicad_sch (version 20250114)(generator "eeschema")(uuid "194a4d1a-0aa0-5cab-92dc-af65690cfefb")(paper "A4")(title_block(title "Universal / slot")(rev "A"))
+(kicad_sch (version 20250114)(generator "eeschema")(uuid "194a4d1a-0aa0-5cab-92dc-af65690cfefb")(paper "A4")(title_block(title "Universal / slot")(rev "B"))
 (lib_symbols
 (symbol "Universal:Female_2x20_RA" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "J" (at 0.0 31.75 0)(effects(font(size 1.05 1.05))))(property "Value" "Female_2x20_RA" (at 0.0 29.21 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Universal:Socket_2x20_RA_Overhang" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "Female_2x20_RA_0_1"(rectangle(start -12.7 26.67)(end 12.7 -26.67)(stroke(width 0.254)(type default))(fill(type background))))(symbol "Female_2x20_RA_1_1"
 (pin passive line(at -16.51 24.13 0)(length 3.81)(name "1" (effects(font(size 1 1))))(number "1" (effects(font(size 0.9 0.9)))))
@@ -76,10 +76,10 @@
 (pin passive line(at 16.51 13.97 180)(length 3.81)(name "RESET_CS2" (effects(font(size 1 1))))(number "30" (effects(font(size 0.9 0.9)))))
 (pin passive line(at 16.51 16.51 180)(length 3.81)(name "AUDIO_IRQ" (effects(font(size 1 1))))(number "31" (effects(font(size 0.9 0.9)))))
 (pin passive line(at 16.51 19.05 180)(length 3.81)(name "GND" (effects(font(size 1 1))))(number "32" (effects(font(size 0.9 0.9)))))))
-(symbol "Universal:C" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "C" (at 0.0 6.35 0)(effects(font(size 1.05 1.05))))(property "Value" "C" (at 0.0 3.81 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Capacitor_SMD:C_0603_1608Metric" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "C_0_1"(polyline(pts(xy -3.81 0.0)(xy -0.635 0.0))(stroke(width 0.3)(type default))(fill(type none)))(polyline(pts(xy 0.635 0.0)(xy 3.81 0.0))(stroke(width 0.3)(type default))(fill(type none)))(polyline(pts(xy -0.635 -1.27)(xy -0.635 1.27))(stroke(width 0.3)(type default))(fill(type none)))(polyline(pts(xy 0.635 -1.27)(xy 0.635 1.27))(stroke(width 0.3)(type default))(fill(type none))))(symbol "C_1_1"
+(symbol "Universal:C" (pin_names(offset 0.635))(exclude_from_sim no)(in_bom yes)(on_board yes)(property "Reference" "C" (at 0.0 6.35 0)(effects(font(size 1.05 1.05))))(property "Value" "C" (at 0.0 3.81 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Capacitor_SMD:C_0805_2012Metric" (at 0.0 0.0 0)(hide yes)(effects(font(size 1.05 1.05))))(symbol "C_0_1"(polyline(pts(xy -3.81 0.0)(xy -0.635 0.0))(stroke(width 0.3)(type default))(fill(type none)))(polyline(pts(xy 0.635 0.0)(xy 3.81 0.0))(stroke(width 0.3)(type default))(fill(type none)))(polyline(pts(xy -0.635 -1.27)(xy -0.635 1.27))(stroke(width 0.3)(type default))(fill(type none)))(polyline(pts(xy 0.635 -1.27)(xy 0.635 1.27))(stroke(width 0.3)(type default))(fill(type none))))(symbol "C_1_1"
 (pin passive line(at -7.62 0.0 0)(length 3.81)(name "~" (effects(font(size 1 1))))(number "1" (effects(font(size 0.9 0.9)))))
 (pin passive line(at 7.62 0.0 180)(length 3.81)(name "~" (effects(font(size 1 1))))(number "2" (effects(font(size 0.9 0.9))))))))
-(text "UNIVERSAL    /    SLOT     +     REV A" (at 22.86 19.05 0)(effects(font(size 3 3)(thickness 0.44999999999999996))(justify left)))
+(text "UNIVERSAL    /    SLOT     +     REV B" (at 22.86 19.05 0)(effects(font(size 3 3)(thickness 0.44999999999999996))(justify left)))
 (text "J1 faces down. J2 opens up. Both connectors mount on the same side." (at 22.86 114.3 0)(effects(font(size 1.6 1.6)(thickness 0.24))(justify left)))
 (text "CLK grounded. Pin 31 isolated. Do not insert or remove a cartridge under power." (at 22.86 144.78 0)(effects(font(size 1.5 1.5)(thickness 0.22499999999999998))(justify left)))
 (global_label "CART" (shape bidirectional)(at 45.72 52.07 180)(effects(font(size 1 1))(justify right)))
@@ -251,14 +251,14 @@
 (global_label "CART" (shape bidirectional)(at 55.88 130.81 180)(effects(font(size 1 1))(justify right)))
 (global_label "GND" (shape bidirectional)(at 71.12 130.81 0)(effects(font(size 1 1))(justify left)))
 (symbol(lib_id "Universal:C")(at 63.5 130.81 0)(unit 1)(exclude_from_sim no)(in_bom yes)(on_board yes)(dnp no)(uuid "e373ff28-d245-581a-8277-b59b7fed1e31")
-(property "Reference" "C1" (at 63.5 124.46 0)(effects(font(size 1.05 1.05))))(property "Value" "100n" (at 63.5 127.0 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Capacitor_SMD:C_0603_1608Metric" (at 63.5 130.81 0)(hide yes)(effects(font(size 1.05 1.05))))
+(property "Reference" "C1" (at 63.5 124.46 0)(effects(font(size 1.05 1.05))))(property "Value" "100n" (at 63.5 127.0 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Capacitor_SMD:C_0805_2012Metric" (at 63.5 130.81 0)(hide yes)(effects(font(size 1.05 1.05))))
 (pin "1"(uuid "31a88bc8-e50f-5cbe-a353-9fd69e40c874"))
 (pin "2"(uuid "599cefec-add4-5322-a5e1-c1063b511f9e"))
 (instances(project "universal-slot"(path "/194a4d1a-0aa0-5cab-92dc-af65690cfefb"(reference "C1")(unit 1)))))
 (global_label "CART" (shape bidirectional)(at 182.88 130.81 180)(effects(font(size 1 1))(justify right)))
 (global_label "GND" (shape bidirectional)(at 198.12 130.81 0)(effects(font(size 1 1))(justify left)))
 (symbol(lib_id "Universal:C")(at 190.5 130.81 0)(unit 1)(exclude_from_sim no)(in_bom yes)(on_board yes)(dnp no)(uuid "a482d982-6535-5bdf-9610-7be5e5d42e7a")
-(property "Reference" "C2" (at 190.5 124.46 0)(effects(font(size 1.05 1.05))))(property "Value" "4u7" (at 190.5 127.0 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Capacitor_SMD:C_0603_1608Metric" (at 190.5 130.81 0)(hide yes)(effects(font(size 1.05 1.05))))
+(property "Reference" "C2" (at 190.5 124.46 0)(effects(font(size 1.05 1.05))))(property "Value" "4u7" (at 190.5 127.0 0)(effects(font(size 1.05 1.05))))(property "Footprint" "Capacitor_SMD:C_0805_2012Metric" (at 190.5 130.81 0)(hide yes)(effects(font(size 1.05 1.05))))
 (pin "1"(uuid "94e050d8-f1f5-593a-acef-b67f4540568d"))
 (pin "2"(uuid "001e22dd-25e2-5ced-9fc5-c9f2085ee831"))
 (instances(project "universal-slot"(path "/194a4d1a-0aa0-5cab-92dc-af65690cfefb"(reference "C2")(unit 1)))))

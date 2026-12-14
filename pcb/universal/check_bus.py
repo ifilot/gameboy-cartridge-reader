@@ -1,14 +1,25 @@
 """Check the two KiCad 10 boards together, including the mated J1 rows."""
+import csv
 from pathlib import Path
 import re
 
 
 def footprints(board):
     path = Path(__file__).parent / board / f"universal-{board}.kicad_pcb"
+    with (path.parent / 'bom.csv').open(newline='') as stream:
+        bom = {row['Reference']: row['Footprint'] for row in csv.DictReader(stream)}
     result = {}
     for block in path.read_text().split('\n\t(footprint "')[1:]:
         ref = re.search(r'\(property "Reference" "([^"]+)"', block)[1]
         origin = re.search(r'\(at ([^)]+)\)', block)[1]
+        footprint = block.split('"', 1)[0]
+        if not ref.startswith('H'):
+            assert footprint == bom[ref], ref
+        if re.fullmatch(r'[CRD]\d+', ref):
+            assert footprint.endswith('_0805_2012Metric'), ref
+        if ref in ('SW1', 'SW2'):
+            assert footprint == 'Button_Switch_THT:SW_PUSH_6mm_H5mm'
+            assert block.count('(drill 1.1)') == 4
         if ref.startswith('H'):
             assert 'MountingHole_3.2mm_M3"' in block and '(drill 3.2)' in block
         if ref.startswith('U') and ref != 'U1':
@@ -94,8 +105,11 @@ def check():
         assert [net(base, chip, p) for p in (1, 22, 23, 24)] == ['V33', 'GND', 'CART', 'CART']
         assert net(base, chip, 2) == dict(U4='AD_OUT', U5='AD_OUT', U6='D_OUT', U7='V33')[chip]
     assert [net(base, 'U1', i) for i in (40, 41)] == ['AD_OUT', 'D_OUT']
+    for ref, x, signal in [('SW1', 29, 'BOOT'), ('SW2', 73, 'RUN')]:
+        assert base[ref][0] == f'{x - 3.25} 62.75'
+        assert [net(base, ref, pin) for pin in (1, 2)] == [signal, 'GND']
     check_sensor(base)
-    print('Sensor wiring, J1 geometry, 40 contacts, cartridge pinout, translators and GPIO mapping passed.')
+    print('0805 footprints, front buttons, sensor wiring, J1 geometry, 40 contacts, cartridge pinout, translators and GPIO mapping passed.')
 
 
 if __name__ == '__main__':
