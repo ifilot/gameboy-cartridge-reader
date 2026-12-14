@@ -81,7 +81,25 @@ module foot(right=false) {
     }
 }
 
+// Full-depth webs grow from the roof when the lid is printed face down.
+// End inside the 2.1 mm walls and keep the tray seam and plunger flanges free.
+rib = 2;
+module braces() {
+    for(x=[4,98], y=[-4,-68]) {
+        translate([x==4 ? -1.5 : x,y-rib/2,seam])
+            cube([5.5,rib,roof-seam+e]);
+        translate([x-rib/2,y==-4 ? y : -73.5,seam])
+            cube([rib,5.5,roof-seam+e]);
+    }
+    buttons() for(dx=[-3,3])
+        translate([dx-rib/2,-8.5,button_height+2.6])
+            cube([rib,5,roof-button_height-2.6+e]);
+    translate([25-rib/2,-4.5,seam]) cube([rib,6,roof-seam+e]);
+}
+
 module guide() {
+    for(dy=[-2,2])
+        translate([-1.5,face+0.8+dy-rib/2,9]) cube([10,rib,roof-9+e]);
     difference() {
         translate([7.5,face-2.5,9]) cube([5.5,6.6,roof-9+e]);
         translate([11-slide,face-slide,8]) cube([4,1.6+2*slide,roof-8+2*e]);
@@ -99,6 +117,7 @@ module cover() {
                 outside(seam,top-seam,true);
                 shell(seam-e,roof-seam+e,2.1);
             }
+            braces();
             corners() cylinder(d=7.6,h=roof+e);
             guide();
             translate([102,0]) mirror([1,0,0]) guide();

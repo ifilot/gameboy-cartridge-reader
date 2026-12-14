@@ -16,6 +16,17 @@ may differ from the models. The lid has **0.39 mm** of clearance above the
 nominal upright board. The feet transfer downward force to the base PCB.
 The lid guides hold the upright edges and limit upward movement.
 
+## Lid reinforcement
+
+![Inside of the lid showing the reinforcing ribs](lid-interior.png)
+
+Each M3 post connects to both adjacent walls with 2 mm ribs. Paired ribs
+brace the button tubes and the upright PCB guides. A single rib connects
+the light-pipe tube to the rear wall. These webs print from the lid face
+upward. They stop at the seam or the guide ends so the tray can close and
+the plunger flanges can move. Check free movement after tightening the case.
+The ribs limit sideways flex. Printed strength still needs a physical test.
+
 ## Print
 
 Use the supplied orientations, 0.2 mm layers, a 0.4 mm nozzle, four walls
@@ -42,6 +53,13 @@ For a quick check, slice just the first 2.4 mm of the plain lid and try it
 over the cartridge shells before printing the full case.
 
 ## Assembly
+
+[Full exploded view](exploded.png) · [Board connector detail](../../pcb/universal/exploded.png)
+
+The exploded view separates the parts vertically. The two navy feet mount
+behind the upright with their toes resting on the base. The pale green rod
+between the plungers sits at the rear, above the cartridge power LED.
+Dashed lines mark alignment. The screw heads and shanks are simplified.
 
 Use four **M3 × 12 mm** low-profile screws for the underside (heads at most
 6 mm across and 1.9 mm high), two **M3 × 6 mm** screws for the upright,
@@ -81,3 +99,11 @@ and guide clearance. Set `button_height` to the unpressed switch height.
 From the repository root run `python3 case/universal/export.py` to regenerate
 the STLs in `build/print/`. The script checks closed mesh edges, bed placement
 and the combined volume of the five lid parts against the plain lid.
+
+To rebuild the [exploded view](exploded.png), generate the STLs above and
+the [two KiCad GLB files](../../pcb/universal/README.md#rebuilding-the-models-and-images).
+From the repository root, run the following command with Blender 5.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python case/universal/render.py
+```

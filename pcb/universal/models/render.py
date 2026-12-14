@@ -127,10 +127,6 @@ def render(name, separation, direction, width, height, detail=False):
     bpy.ops.render.render(write_still=True)
 
 
-render('exploded', 38, (0.52,-1,0.64), 1720, 1590)
-render('rear', 36, (-0.55,1,0.87), 1720, 1480)
-render('slot-detail', 0, (0.27,-1,0.76), 1640, 920, True)
-
 # A plain orientation card marks the insertion plane. It is not a shell model.
 def card_part(position, dimensions, color):
     bpy.ops.mesh.primitive_cube_add(size=1, location=position)
@@ -141,13 +137,18 @@ def card_part(position, dimensions, color):
     slot_meshes.append(obj)
 
 
-top = base_top + 39.81
-card_part((51, -36, top+13), (48,1,38), (0.65,0.70,0.75))
-card_part((51, -36.6, top+17), (42,0.2,23), (0.025,0.10,0.18))
-bpy.ops.object.text_add(location=(51,-36.74,top+17), rotation=(math.pi/2,0,0))
-letters = bpy.context.object
-letters.data.body = "LABEL"
-letters.data.size = 6
-letters.data.align_x = 'CENTER'
-letters.data.align_y = 'CENTER'
-render('orientation', 0, (0.42,-1,0.54), 1460, 1370)
+if __name__ == "__main__":
+    render('exploded', 38, (0.52,-1,0.64), 1720, 1590)
+    render('rear', 36, (-0.55,1,0.87), 1720, 1480)
+    render('slot-detail', 0, (0.27,-1,0.76), 1640, 920, True)
+
+    top = base_top + 39.81
+    card_part((51, -36, top+13), (48,1,38), (0.65,0.70,0.75))
+    card_part((51, -36.6, top+17), (42,0.2,23), (0.025,0.10,0.18))
+    bpy.ops.object.text_add(location=(51,-36.74,top+17), rotation=(math.pi/2,0,0))
+    letters = bpy.context.object
+    letters.data.body = "LABEL"
+    letters.data.size = 6
+    letters.data.align_x = 'CENTER'
+    letters.data.align_y = 'CENTER'
+    render('orientation', 0, (0.42,-1,0.54), 1460, 1370)
