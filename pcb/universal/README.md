@@ -7,7 +7,7 @@ Cartridge access and host integration remain separate work.
 
 [Base KiCad project](base/universal-base.kicad_pro) · [Base BOM](base/bom.csv) ·
 [Slot KiCad project](slot/universal-slot.kicad_pro) · [Slot BOM](slot/bom.csv) ·
-[OpenSCAD fit model](assembly.scad)
+[OpenSCAD fit model](assembly.scad) · [Printable enclosure](../../case/universal/README.md)
 
 ![Centered slot with a label-facing orientation card](orientation.png)
 
@@ -30,10 +30,10 @@ and [GBA](https://consolemods.org/wiki/GBA:Connector_Pinouts) pinouts.
 
 A stock 2×20 header is reversible. To key the assembly, omit male pin 40
 (redundant GND) and fit a blocking plug in female position 40. Keep the
-other nine grounds. Use enclosure guides to prevent one-column offsets and
-an asymmetric cartridge guide matched to the shells to prevent backwards
-insertion. The bare boards alone do not enforce cartridge orientation. Support both
-boards against insertion and extraction loads.
+other nine grounds. The enclosure guides locate the upright. Check both
+header rows before closing the case. The symmetric opening shows label
+direction but allows backwards insertion. Mechanical keying would require
+an asymmetric guide matched to measured shells.
 
 All coordinates below are in mm from the top left of each KiCad outline, looking
 at the component side. X increases rightward. Y increases toward the front of
@@ -42,7 +42,7 @@ the base or down the upright. Both boards are nominally 1.6 mm thick.
 | Feature | Base | Slot |
 |---|---|---|
 | Outline | 102 × 72 | 80 × 30 |
-| Layers | F.Cu, GND, V33, B.Cu | F.Cu, B.Cu with GND fill |
+| Layers | F.Cu, B.Cu with GND fill | F.Cu, B.Cu with GND fill |
 | 3.2 mm mounting holes | X 4 and 98, Y 4 and 68 | X 6 and 74, Y 8 and 26 |
 | J1 pad 1 | (26.87, 37.785) | (15.87, 24.70) |
 | J1 pad 2 | (26.87, 35.245) | (15.87, 27.24) |
@@ -190,7 +190,11 @@ interface are outside this design's scope.
 1. Confirm footprints and polarity against purchased parts. Use ceramic bypass
    capacitors rated for the rail with DC bias margin. Use the specified 12 MHz crystal. Check the fabricator's
    limits against 0.15 mm signal traces, 0.125 mm clearance and 0.50/0.25 mm vias.
-   Review the USB pair against the chosen four-layer stackup.
+   Both boards use two copper layers. On the rerouted Rev D base, 3.3 V uses
+   traces and the ground pours are stitched. The USB data pair stays on F.Cu.
+   Routing cuts through the return copper on both sides. Check USB impedance
+   and return paths against the fabricator’s stackup, flash timing and rail
+   droop under load before production. DRC checks connectivity and spacing.
 2. With no cartridge, confirm continuity and isolation, then power the base
    from a current-limited source. Check 3.3 V and the RP2040 core rail. Verify
    USB boot with BOOT held during reset.
@@ -233,7 +237,7 @@ Check the fit against the part you purchase. No vendor mechanical drawing was
 available for this specific connector.
 
 Run from the repository root with CadQuery 2.8, KiCad 10 and its 3D libraries,
-and Blender with Cycles denoising. The checked-in renders used Blender 3.3.
+and Blender with Cycles denoising. The current board renders used Blender 5.0.
 The exports include the mask, copper, pads, silk and STEP components.
 The local J1 footprint keeps the KiCad socket's geometry and omits the silk
 outline that would extend past the shortened PCB.

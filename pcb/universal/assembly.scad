@@ -1,4 +1,4 @@
-// Universal base Rev C / slot Rev B. Dimensions in mm. The origin is the rear left of the
+// Universal base Rev D / slot Rev B. Dimensions in mm. The origin is the rear left of the
 // base component surface. Front is -Y, up is +Z. This is a fit reference.
 // Change these two values to match the connectors you buy.
 header_height = 2.54;
@@ -41,13 +41,8 @@ module base() {
             color(metal) translate([x+dx-0.15,-65+dy-0.3,-3.5]) cube([0.3,0.6,4.5]);
     }
     color(body) translate([78.73,-25.27,0]) cube([7.62,2.54,2.54]);
-    // J4 JST XH. Leave space above this envelope for the cable and plug.
-    color([0.92,0.9,0.84]) difference() {
-        translate([10.05,-12.4,0]) cube([10.9,5.75,7]);
-        translate([10.7,-11.8,1]) cube([9.6,4.55,7]);
-    }
-    for(x=[13,15.5,18])
-        color(gold) translate([x-0.32,-9.32,-3]) cube([0.64,0.64,9]);
+    for (p=[[29,16,9.9],[14,9,8.7]])
+        color(body) translate([p[0]-1.95,-p[1]-p[2]/2,0]) cube([3.9,p[2],1.75]);
     color(body) translate([13.05,-24.45,0]) cube([3.9,4.9,1.75]);
     for(x=[80:2.54:85.1])
         color(gold) translate([x-0.32,-24.32,-3]) cube([0.64,0.64,11.54]);
@@ -81,8 +76,11 @@ module upright() {
         color(gold) import("models/Contact_springs.stl");
     }
 }
-base();
-translate([11,-slot_face,slot_top]) rotate([90,0,0]) upright();
+module electronics(top=slot_top) {
+    base();
+    translate([11,-slot_face,top]) rotate([90,0,0]) upright();
+}
+electronics();
 
 // Thin orientation card only. Do not use this as a cartridge shell envelope.
 if (show_insert) translate([51,-36,slot_top]) rotate([90,0,0]) {

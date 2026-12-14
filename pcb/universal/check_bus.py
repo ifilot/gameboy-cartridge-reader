@@ -9,7 +9,10 @@ def footprints(board):
     with (path.parent / 'bom.csv').open(newline='') as stream:
         bom = {row['Reference']: row['Footprint'] for row in csv.DictReader(stream)}
     result = {}
-    for block in path.read_text().split('\n\t(footprint "')[1:]:
+    layout = path.read_text()
+    layers = layout.split('\n\t(layers', 1)[1].split('\n\t)', 1)[0]
+    assert re.findall(r'"(\w+\.Cu)"', layers) == ['F.Cu', 'B.Cu'], board
+    for block in layout.split('\n\t(footprint "')[1:]:
         ref = re.search(r'\(property "Reference" "([^"]+)"', block)[1]
         origin = re.search(r'\(at ([^)]+)\)', block)[1]
         footprint = block.split('"', 1)[0]
