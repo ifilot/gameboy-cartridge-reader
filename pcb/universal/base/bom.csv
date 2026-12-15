@@ -2,15 +2,15 @@ Reference,Value,Footprint
 J1,Male 2x20,Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Vertical
 U1,RP2040,Package_DFN_QFN:QFN-56-1EP_7x7mm_P0.4mm_EP3.2x3.2mm
 U2,W25Q16JVSSIQ,Package_SO:SOIC-8_5.3x5.3mm_P1.27mm
-C1,100n,Capacitor_SMD:C_0805_2012Metric
-R1,10k,Resistor_SMD:R_0805_2012Metric
-R2,1k,Resistor_SMD:R_0805_2012Metric
+C1,100n,Capacitor_SMD:C_0402_1005Metric
+R1,10k,Resistor_SMD:R_0402_1005Metric
+R2,1k,Resistor_SMD:R_0402_1005Metric
 SW1,6x6 H5,Button_Switch_THT:SW_PUSH_6mm_H5mm
 SW2,6x6 H5,Button_Switch_THT:SW_PUSH_6mm_H5mm
 J3,SWD,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical
 J2,USB4105-GF-A,Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal
-R3,27,Resistor_SMD:R_0805_2012Metric
-R4,27,Resistor_SMD:R_0805_2012Metric
+R3,27,Resistor_SMD:R_0402_1005Metric
+R4,27,Resistor_SMD:R_0402_1005Metric
 R5,5k1,Resistor_SMD:R_0805_2012Metric
 R6,5k1,Resistor_SMD:R_0805_2012Metric
 U3,LT1763CS8-3.3,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm
@@ -32,20 +32,20 @@ C28,100n,Capacitor_SMD:C_0805_2012Metric
 D1,Green,LED_SMD:LED_0805_2012Metric
 R7,2k2,Resistor_SMD:R_0805_2012Metric
 Y1,ABM8-272-T3,Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm
-R8,1k,Resistor_SMD:R_0805_2012Metric
-C4,15p,Capacitor_SMD:C_0805_2012Metric
-C5,15p,Capacitor_SMD:C_0805_2012Metric
-C6,100n,Capacitor_SMD:C_0805_2012Metric
-C7,100n,Capacitor_SMD:C_0805_2012Metric
-C8,100n,Capacitor_SMD:C_0805_2012Metric
-C9,100n,Capacitor_SMD:C_0805_2012Metric
-C10,100n,Capacitor_SMD:C_0805_2012Metric
-C11,100n,Capacitor_SMD:C_0805_2012Metric
-C12,100n,Capacitor_SMD:C_0805_2012Metric
-C13,100n,Capacitor_SMD:C_0805_2012Metric
-C14,100n,Capacitor_SMD:C_0805_2012Metric
-C15,1u,Capacitor_SMD:C_0805_2012Metric
-C16,1u,Capacitor_SMD:C_0805_2012Metric
+R8,1k,Resistor_SMD:R_0402_1005Metric
+C4,15p,Capacitor_SMD:C_0402_1005Metric
+C5,15p,Capacitor_SMD:C_0402_1005Metric
+C6,100n,Capacitor_SMD:C_0402_1005Metric
+C7,100n,Capacitor_SMD:C_0402_1005Metric
+C8,100n,Capacitor_SMD:C_0402_1005Metric
+C9,100n,Capacitor_SMD:C_0402_1005Metric
+C10,100n,Capacitor_SMD:C_0402_1005Metric
+C11,100n,Capacitor_SMD:C_0402_1005Metric
+C12,100n,Capacitor_SMD:C_0402_1005Metric
+C13,100n,Capacitor_SMD:C_0402_1005Metric
+C14,100n,Capacitor_SMD:C_0402_1005Metric
+C15,1u,Capacitor_SMD:C_0402_1005Metric
+C16,1u,Capacitor_SMD:C_0402_1005Metric
 U4,SN74LVC8T245DW,Package_SO:SOIC-24W_7.5x15.4mm_P1.27mm
 C17,100n,Capacitor_SMD:C_0805_2012Metric
 C18,100n,Capacitor_SMD:C_0805_2012Metric

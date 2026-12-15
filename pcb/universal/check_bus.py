@@ -4,6 +4,9 @@ from pathlib import Path
 import re
 
 
+BASE_0402 = {'C1', 'R1', 'R2', 'R3', 'R4', 'R8', *(f'C{i}' for i in range(4, 17))}
+
+
 def footprints(board):
     path = Path(__file__).parent / board / f"universal-{board}.kicad_pcb"
     with (path.parent / 'bom.csv').open(newline='') as stream:
@@ -19,7 +22,8 @@ def footprints(board):
         if not ref.startswith('H'):
             assert footprint == bom[ref], ref
         if re.fullmatch(r'[CRD]\d+', ref):
-            assert footprint.endswith('_0805_2012Metric'), ref
+            small = board == 'base' and ref in BASE_0402
+            assert footprint.endswith('_0402_1005Metric' if small else '_0805_2012Metric'), ref
         if ref in ('SW1', 'SW2'):
             assert footprint == 'Button_Switch_THT:SW_PUSH_6mm_H5mm'
             assert block.count('(drill 1.1)') == 4
@@ -34,6 +38,15 @@ def footprints(board):
             if net:
                 pins[pad.split('"')[0]] = (net[1], re.search(r'\(at ([^)]+)\)', pad)[1])
         result[ref] = (origin, pins)
+    if board == 'base':
+        # Keep the entire via land outside the RP2040's 7 mm square body.
+        cx, cy = map(float, result['U1'][0].split()[:2])
+        for via in layout.split('\n\t(via\n')[1:]:
+            x, y = map(float, re.search(r'\(at ([^)]+)\)', via)[1].split())
+            radius = float(re.search(r'\(size ([^)]+)\)', via)[1]) / 2
+            dx = max(0, abs(x - cx) - 3.5)
+            dy = max(0, abs(y - cy) - 3.5)
+            assert dx**2 + dy**2 >= radius**2, ('via under U1', x, y)
     return result
 
 
@@ -45,9 +58,9 @@ def check_power(base):
     """Match the decoder, latch and supply pins to their data sheets."""
     assert 'J4' not in base and 'JP1' not in base
     for ref, pins in {
-        'U10': 'GND MODE0 MODE1 - AD_OUT D_OUT LOAD_N GND - - - LOAD LOAD_N GND GND V33',
-        'U11': 'RUN M_AD0 LOAD V33 EN_3V - GND - EN_5V V33 LOAD M_AD1 RUN V33',
-        'U9': 'CART V5 EN_3V EN_5V GND V33 V33 CART',
+        'U10': 'GND MODE0 MODE1 - AD_OUT D_OUT LOAD_N GND - - - LOAD LOAD_N GND GND +3V3',
+        'U11': 'RUN M_AD0 LOAD +3V3 EN_3V - GND - EN_5V +3V3 LOAD M_AD1 RUN +3V3',
+        'U9': 'CART +5V EN_3V EN_5V GND +3V3 +3V3 CART',
     }.items():
         for pin, expected in enumerate(pins.split(), 1):
             actual = net(base, ref, pin)
@@ -56,9 +69,9 @@ def check_power(base):
             else:
                 assert actual == expected, (ref, pin, actual)
     for ref, ends in {
-        'R12': 'MODE0 GND', 'R13': 'MODE1 GND', 'R16': 'V33 RUN',
+        'R12': 'MODE0 GND', 'R13': 'MODE1 GND', 'R16': '+3V3 RUN',
         'R17': 'GND EN_3V', 'R18': 'GND EN_5V', 'R19': 'CART GND',
-        'C29': 'V33 GND', 'C30': 'V33 GND', 'C31': 'RUN GND',
+        'C29': '+3V3 GND', 'C30': '+3V3 GND', 'C31': 'RUN GND',
     }.items():
         assert {net(base, ref, i) for i in (1, 2)} == set(ends.split()), ref
     for pin, pad in [(2, 2), (12, 3)]:
@@ -102,21 +115,21 @@ def check():
         assert net(base, chip, 24 - a) == signal, i
     assert net(base, 'U1', 39) == net(base, 'U8', 1)
     assert [net(base, 'U8', k) for k in (3, 5, 7, 9, 11, 13)] == ['GND'] * 6
-    assert net(base, 'U8', 14) == 'V33'
+    assert net(base, 'U8', 14) == '+3V3'
     assert [net(base, 'U3', k) for k in (1, 2, 3, 5, 6, 7, 8)] == [
-        'V33', 'V33', 'GND', 'V5', 'GND', 'GND', 'V5'
+        '+3V3', '+3V3', 'GND', '+5V', 'GND', 'GND', '+5V'
     ]
     assert net(base, 'U3', 4).startswith('unconnected-')
     assert net(base, 'U8', 2) == 'CS2_N'
     for chip in ('U4', 'U5', 'U6', 'U7'):
-        assert [net(base, chip, p) for p in (1, 22, 23, 24)] == ['V33', 'GND', 'CART', 'CART']
-        assert net(base, chip, 2) == dict(U4='AD_OUT', U5='AD_OUT', U6='D_OUT', U7='V33')[chip]
+        assert [net(base, chip, p) for p in (1, 22, 23, 24)] == ['+3V3', 'GND', 'CART', 'CART']
+        assert net(base, chip, 2) == dict(U4='AD_OUT', U5='AD_OUT', U6='D_OUT', U7='+3V3')[chip]
     assert [net(base, 'U1', i) for i in (40, 41)] == ['MODE0', 'MODE1']
     for ref, x, signal in [('SW1', 29, 'BOOT'), ('SW2', 73, 'RUN')]:
         assert base[ref][0] == f'{x - 3.25} 62.75'
         assert [net(base, ref, pin) for pin in (1, 2)] == [signal, 'GND']
     check_power(base)
-    print('0805 footprints, front buttons, power control, J1 geometry, 40 contacts, cartridge pinout, translators and GPIO mapping passed.')
+    print('Passive footprints, U1 via clearance, front buttons, power control, J1 geometry, 40 contacts, cartridge pinout, translators and GPIO mapping passed.')
 
 
 if __name__ == '__main__':

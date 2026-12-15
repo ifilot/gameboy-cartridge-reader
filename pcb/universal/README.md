@@ -94,9 +94,21 @@ Set `explode=0` for the seated model or use a positive value to separate it.
 | U10 | [SN74HC139D](https://www.ti.com/lit/ds/symlink/sn74hc139.pdf) | SOIC-16, 3.9 mm body |
 | U11 | [SN74HCS74D](https://www.ti.com/lit/ds/symlink/sn74hcs74.pdf) | SOIC-14, 3.9 mm body |
 
-All 33 capacitors, 19 resistors and the power LED across the two boards use
-**0805 (2012 metric)** footprints. The crystal load capacitors C4 and C5
-remain 15 pF C0G. Fit the LED cathode to pad 1 (GND).
+On the base, **C1, C4–C16, R1–R4 and R8 use 0402 (1005 metric)**.
+All other resistors, capacitors and the power LED on the two boards use
+0805 (2012 metric). The crystal load capacitors C4 and C5 remain 15 pF C0G.
+Fit the LED cathode to pad 1 (GND).
+
+The base routes U1's perimeter pads outward. Four diagonal ground traces
+connect the exposed pad to vias outside the package corners. R3 and R4 sit
+between U1 and USB-C on the front layer. The crystal and its load capacitors
+also stay on the front layer. See Raspberry Pi’s [Hardware design with
+RP2040](https://datasheets.raspberrypi.com/rp2040/hardware-design-with-rp2040.pdf)
+for the decoupling, crystal and USB layout guidance.
+
+On the back of the base, the cartridge bus runs in three eight-bit groups
+from U4–U6 to J1. WR_N, RD_N and CS_N run together from U7. Both boards
+use KiCad curved teardrops at pad transitions where clearance permits.
 
 The RP2040 requires QFN. All ten support ICs use 1.27 mm lead pitch.
 U3 uses local feedback on SENSE. BYP is open. C3 is a 10 µF 0805 ceramic.
